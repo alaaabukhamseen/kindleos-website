@@ -1,0 +1,18 @@
+{
+  "name": "kindleos-library",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Kindle library: upload files, serve them to KOReader over OPDS.",
+  "scripts": {
+    "build:client": "esbuild client/upload.js --bundle --minify --format=esm --outfile=public/upload-client.js",
+    "dev": "node dev-server.js",
+    "test": "node test.js"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

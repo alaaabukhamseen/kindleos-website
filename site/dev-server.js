@@ -1,0 +1,62 @@
+// Local test server: node dev-server.js  ->  http://localhost:3000
+// Uses the same handlers as Vercel, with files stored in .data/ (set KINDLEOS_LOCAL=1 automatically).
+import http from 'node:http';
+import fs from 'node:fs';
+import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+
+process.env.KINDLEOS_LOCAL = '1';
+process.env.KINDLEOS_DATA ||= fileURLToPath(new URL('./.data', import.meta.url));
+process.env.LIBRARY_PASSWORD ||= 'test-password-123';
+
+const routes = [
+  [/^\/$/, '/api/ui.js'],
+  [/^\/opds$/, '/api/opds.js'],
+  [/^\/opds\/([a-z]+)$/, '/api/opds.js', (m, u) => u.searchParams.set('shelf', m[1])],
+  [/^\/api\/files\//, '/api/files/[...path].js'],
+  [/^\/api\/(ui|opds|catalog|delete|upload)$/, null],
+];
+
+export function start(port = Number(process.env.PORT) || 3000) {
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, `http://${req.headers.host}`);
+      if (url.pathname === '/upload-client.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript' });
+        return fs.createReadStream(fileURLToPath(new URL('./public/upload-client.js', import.meta.url))).pipe(res);
+      }
+      let file;
+      for (const [re, target, fix] of routes) {
+        const m = url.pathname.match(re);
+        if (!m) continue;
+        fix?.(m, url);
+        file = target ?? `/api/${m[1]}.js`;
+        break;
+      }
+      if (!file) { res.writeHead(404); return res.end('Not found'); }
+      const mod = await import(new URL('.' + file, import.meta.url));
+      const handler = mod[req.method];
+      if (!handler) { res.writeHead(405); return res.end('Method not allowed'); }
+      const hasBody = !['GET', 'HEAD'].includes(req.method);
+      const request = new Request(url, {
+        method: req.method,
+        headers: req.headers,
+        body: hasBody ? Readable.toWeb(req) : undefined,
+        duplex: 'half',
+      });
+      const response = await handler(request);
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      if (!response.body || req.method === 'HEAD') return res.end();
+      Readable.fromWeb(response.body).pipe(res);
+    } catch (e) {
+      console.error(e);
+      res.writeHead(500); res.end('Server error: ' + e.message);
+    }
+  });
+  return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const s = await start();
+  console.log(`Library on http://localhost:${s.address().port}  user: kindle  password: ${process.env.LIBRARY_PASSWORD}`);
+}
