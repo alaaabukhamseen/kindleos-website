@@ -16,12 +16,14 @@ const routes = [
   [/^\/api\/files\//, '/api/files/[...path].js'],
   [/^\/api\/(ui|opds|catalog|delete|upload|config)$/, null],
   [/^\/api\/sync\/(manifest|report)$/, null, (m) => m],
+  [/^\/api\/update\/(info)$/, null, (m) => m],
 ];
 
 export function start(port = Number(process.env.PORT) || 3000) {
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://${req.headers.host}`);
+      if (process.env.LOG_REQUESTS) console.log(req.method, url.pathname); // tests: prove what was (not) requested
       if (url.pathname === '/app.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript' });
         return fs.createReadStream(fileURLToPath(new URL('./public/app.js', import.meta.url))).pipe(res);
@@ -31,7 +33,7 @@ export function start(port = Number(process.env.PORT) || 3000) {
         const m = url.pathname.match(re);
         if (!m) continue;
         fix?.(m, url);
-        file = target ?? (url.pathname.startsWith('/api/sync/') ? `/api/sync/${m[1]}.js` : `/api/${m[1]}.js`);
+        file = target ?? (url.pathname.startsWith('/api/sync/') ? `/api/sync/${m[1]}.js` : url.pathname.startsWith('/api/update/') ? `/api/update/${m[1]}.js` : `/api/${m[1]}.js`);
         break;
       }
       if (!file) { res.writeHead(404); return res.end('Not found'); }

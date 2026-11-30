@@ -85,6 +85,7 @@ export async function GET(request) {
   <button data-tab="wallpapers" role="tab">Wallpapers</button>
   <button data-tab="books" role="tab">Books</button>
   <button data-tab="settings" role="tab">Settings</button>
+  <button data-tab="updates" role="tab">Updates</button>
   <button data-tab="files" role="tab">Other files</button>
 </nav></header>
 <main>
@@ -155,6 +156,23 @@ export async function GET(request) {
   <h2>Kindle settings</h2>
   <p class="muted">Turn on <b>Set</b> next to a setting to send it to the Kindle. Settings you leave off stay exactly as they are on the Kindle. The Kindle only accepts the settings listed here.</p>
   <div class="card"><div id="settings-form"><p class="muted">Loading...</p></div><button type="button" class="main" id="settings-save">Save settings</button></div>
+</section>
+
+<section data-panel="updates" hidden>
+  <h2>Alaa OS updates</h2>
+  <p class="muted">Updates are never sent to the Kindle by themselves. They only install when you press <b>Update</b> in Alaa OS on the Kindle, and only if they are signed with your secret key (the Kindle checks this; this website never has the key).</p>
+  <div class="card" id="update-status"><p class="muted">Loading...</p></div>
+  <h2>Publish a new version</h2>
+  <div class="card">
+    <ol>
+      <li>On your computer, in the <b>alaaos</b> folder, build it: <code>./make_release.sh</code></li>
+      <li>Sign it: <code>python3 tools/sign_update.py sign dist/alaaos-X.Y.Z.zip --notes "What is new"</code></li>
+      <li>Upload the two files below: <code>alaaos-X.Y.Z.zip</code> and <code>alaaos-X.Y.Z.json</code></li>
+      <li>On the Kindle open Alaa OS and press <b>Update</b>.</li>
+    </ol>
+  </div>
+  ${uploader(['updates'])}
+  ${shelfList(files, 'updates')}
 </section>
 
 <section data-panel="files" hidden>

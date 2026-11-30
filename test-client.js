@@ -138,3 +138,36 @@ test('wallpaperName makes a safe png name', () => {
   assert.equal(wallpaperName('من جد وجد'), 'من جد وجد.png');
   assert.equal(wallpaperName('pic.PNG'), 'pic.png');
 });
+
+import { parseVersion, compareVersions, versionOfJsonName, cleanUpdate } from './lib/updates.js';
+
+test('versions compare by number, not as text', () => {
+  assert.ok(compareVersions('0.10.0', '0.9.9') > 0);
+  assert.ok(compareVersions('1.0.0', '0.99.99') > 0);
+  assert.ok(compareVersions('0.2.0', '0.2.1') < 0);
+  assert.equal(compareVersions('1.2.3', '1.2.3'), 0);
+  assert.equal(parseVersion('1.2'), null);
+  assert.equal(parseVersion('1.2.3.4'), null);
+  assert.equal(parseVersion('v1.2.3'), null);
+  assert.equal(parseVersion('1.2.x'), null);
+  assert.deepEqual(parseVersion('10.20.30'), [10, 20, 30]);
+});
+
+test('update file names', () => {
+  assert.equal(versionOfJsonName('alaaos-0.2.1.json'), '0.2.1');
+  for (const bad of ['alaaos-0.2.json', 'alaaos-0.2.1.zip', '../alaaos-0.2.1.json', 'alaaos-0.2.1.json.bak', 'x']) assert.equal(versionOfJsonName(bad), null, bad);
+});
+
+test('cleanUpdate accepts a good description and keeps only the known fields', () => {
+  const good = { version: '0.2.1', file: 'alaaos-0.2.1.zip', sha256: 'a'.repeat(64), mac: 'b'.repeat(64), size: 1234, notes: 'hi', evil: 1 };
+  const r = cleanUpdate(good, '0.2.1');
+  assert.equal(r.ok, true);
+  assert.deepEqual(Object.keys(r.value).sort(), ['file', 'mac', 'notes', 'sha256', 'size', 'version']);
+  assert.equal(cleanUpdate({ ...good, notes: undefined }, '0.2.1').value.notes, '');
+  assert.equal(cleanUpdate({ ...good, notes: 'x'.repeat(900) }, '0.2.1').value.notes.length, 500);
+  for (const [name, over] of Object.entries({ version: { version: '0.2.2' }, file: { file: 'alaaos-9.zip' }, sha: { sha256: 'A'.repeat(64) },
+    mac: { mac: 'b'.repeat(63) }, size0: { size: 0 }, sizeBig: { size: 6 * 1024 * 1024 }, sizeFloat: { size: 1.5 }, sizeText: { size: '5' } })) {
+    assert.equal(cleanUpdate({ ...good, ...over }, '0.2.1').ok, false, name);
+  }
+  for (const bad of [null, [], 'x', 5]) assert.equal(cleanUpdate(bad, '0.2.1').ok, false);
+});

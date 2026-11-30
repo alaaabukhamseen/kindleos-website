@@ -2,6 +2,7 @@
 import { upload } from '@vercel/blob/client';
 import { renderPhoto, renderText } from './studio.js';
 import { wallpaperName } from './wallpaper-core.js';
+import { compareVersions, parseVersion } from '../lib/updates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -128,6 +129,7 @@ document.addEventListener('click', async (e) => {
 // state shared by the Kindle, Wallpapers and Settings tabs
 // ---------------------------------------------------------------------------------------------
 let state = null; // { schema, config, status, wallpapers, revision, deviceLogin }
+let update = null; // { version, file, size, notes, ... } or { version: null }
 
 function toast(text, bad = false) {
   const t = h('div', { class: 'toast' + (bad ? ' err' : ''), role: 'status' }, text);
@@ -181,6 +183,10 @@ function renderKindle() {
     if (st.battery !== undefined) rows.push(['Battery', `${st.battery}%`]);
     if (st.freeMb !== undefined) rows.push(['Free space', `${(st.freeMb / 1024).toFixed(1)} GB`]);
     if (st.koreader) rows.push(['KOReader', st.koreader]);
+    if (st.alaaos) {
+      const newer = update && update.version && parseVersion(st.alaaos) && compareVersions(update.version, st.alaaos) > 0;
+      rows.push(['Alaa OS', newer ? `${st.alaaos} (version ${update.version} is ready: press Update in Alaa OS on the Kindle)` : st.alaaos]);
+    }
     box.append(h('dl', {}, rows.map(([k, v]) => [h('dt', {}, k), h('dd', { class: k === 'Problems' ? 'err' : '' }, v)])));
   }
   const pending = state.config.updatedAt && (!st || !st.revision || st.revision !== state.revision);
@@ -345,13 +351,36 @@ function setupStudio() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Updates tab
+// ---------------------------------------------------------------------------------------------
+function renderUpdates() {
+  const box = $('#update-status');
+  if (!box) return;
+  box.replaceChildren();
+  if (!update || !update.version) {
+    box.append(h('p', {}, 'No update is ready. Follow the steps below to publish one.'));
+  } else {
+    box.append(h('dl', {},
+      h('dt', {}, 'Ready for the Kindle'), h('dd', {}, `Alaa OS ${update.version}`),
+      h('dt', {}, 'Size'), h('dd', {}, `${(update.size / 1024).toFixed(0)} KB`),
+      update.notes ? [h('dt', {}, 'What is new'), h('dd', {}, update.notes)] : null));
+    box.append(h('p', { class: 'muted' }, 'It installs only when you press Update on the Kindle.'));
+  }
+  if (update?.ignored?.length) box.append(h('p', { class: 'err' }, `Ignored: ${update.ignored.join('; ')}`));
+  const installed = state?.status?.alaaos;
+  if (installed) box.append(h('p', { class: 'muted' }, `Version on your Kindle (at the last sync): ${installed}`));
+}
+
+// ---------------------------------------------------------------------------------------------
 // start
 // ---------------------------------------------------------------------------------------------
 setupStudio();
+api('GET', '/api/update/info').then((u) => { update = u; renderUpdates(); renderKindle(); }).catch(() => {});
 api('GET', '/api/config').then((data) => {
   state = data;
   renderConnect();
   renderKindle();
   renderSettings();
   renderWallpaperList();
+  renderUpdates();
 }).catch((err) => toast(`Could not load settings: ${err.message}`, true));

@@ -11,6 +11,7 @@ at the last sync. It is the other half of **[alaaos](https://github.com/alaaabuk
 | **Wallpapers** | Make a wallpaper from a photo or from text (Arabic works) with a live preview of the exact Kindle screen, add it, and choose what the Kindle shows when it sleeps: random, in order, one only, or leave it. |
 | **Books** | Upload books and manga. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
 | **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, Alaa OS options. Settings you leave off stay as they are on the Kindle. |
+| **Updates** | Publish a new version of Alaa OS for your Kindle (upload the signed zip and its `.json`). It is stored here but only installs when you press **Update** in Alaa OS on the Kindle. |
 | **Other files** | Apps and other files. Stored here, never sent to the Kindle automatically. |
 
 Also: `/opds` is a catalog you can add in KOReader to browse your books directly (optional), `/api/catalog` is a JSON list.
@@ -25,7 +26,8 @@ Also: `/opds` is a catalog you can add in KOReader to browse your books directly
 - **Nothing is deleted or overwritten on the Kindle.** A file with the same name is left alone. Downloads go to a `.part`
   file first and are renamed only when complete. File names with `/`, `..` or odd characters, unknown shelves and impossible
   sizes are refused.
-- Apps are never installed automatically.
+- Apps are never installed automatically. Alaa OS updates are never pushed either: they install only when you press **Update** on the
+  Kindle, and only if they are signed with a secret key that this website never has (so a hacked website cannot send the Kindle code).
 - Settings are applied only when you changed them here since the last sync, so a change you make on the Kindle is not undone
   every time you sync.
 
@@ -67,7 +69,7 @@ Nov 2026), so a large manga collection fills it quickly. One file must stay unde
 
 ```bash
 npm install
-npm test            # 30 automated checks: access rules, settings, sync manifest, wallpaper maths
+npm test            # 41 automated checks: access rules, settings, sync manifest, updates list, wallpaper maths
 npm run dev         # http://localhost:3000   user: kindle   password: test-password-123 (local test mode only)
 ```
 

@@ -311,3 +311,97 @@ test('deleting the wallpaper the Kindle is set to show switches the choice back 
   assert.equal((await fetch(base + '/api/delete', { method: 'POST', headers: { ...AUTH, ...j }, body: '{"pathname":"wallpapers/chosen.png"}' })).status, 200);
   assert.deepEqual((await (await fetch(base + '/api/config', { headers: AUTH })).json()).config.wallpaper, { mode: 'keep' });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Alaa OS updates: the website only stores and lists them
+// ---------------------------------------------------------------------------------------------
+const HEX = (c) => c.repeat(64);
+const upd = (version, over = {}) => ({ version, file: `alaaos-${version}.zip`, sha256: HEX('a'), size: 5, mac: HEX('b'), notes: `notes ${version}`, ...over });
+const putUpdate = (version, over, zipBytes = 'zip-5') => {
+  put(`updates/alaaos-${version}.json`, JSON.stringify(upd(version, over)));
+  if (zipBytes !== null) put(`updates/alaaos-${version}.zip`, zipBytes);
+};
+const clearUpdates = () => fs.rmSync(path.join(data, 'updates'), { recursive: true, force: true });
+const info = async (headers = DEVICE) => (await fetch(base + '/api/update/info', { headers })).json();
+
+test('update info: login rules', async () => {
+  assert.equal((await fetch(base + '/api/update/info')).status, 401);
+  assert.equal((await fetch(base + '/api/update/info', { headers: BAD })).status, 401);
+  assert.equal((await fetch(base + '/api/update/info', { headers: DEVICE })).status, 200);
+  assert.equal((await fetch(base + '/api/update/info', { headers: AUTH })).status, 200);
+});
+
+test('update info: nothing uploaded means no update', async () => {
+  clearUpdates();
+  const r = await info();
+  assert.equal(r.version, null);
+});
+
+test('update info: picks the highest version by number (0.10.0 beats 0.9.9) and returns the signed fields', async () => {
+  clearUpdates();
+  putUpdate('0.9.9'); putUpdate('0.10.0'); putUpdate('0.2.1');
+  const r = await info();
+  assert.equal(r.version, '0.10.0');
+  assert.equal(r.file, 'alaaos-0.10.0.zip');
+  assert.equal(r.sha256, HEX('a'));
+  assert.equal(r.mac, HEX('b'));
+  assert.equal(r.size, 5);
+  assert.equal(r.notes, 'notes 0.10.0');
+  assert.deepEqual(r.ignored, []);
+});
+
+test('update info: skips broken uploads and falls back to the next good one', async () => {
+  clearUpdates();
+  putUpdate('1.0.0');                                  // good
+  putUpdate('2.0.0', {}, null);                        // json without its zip
+  putUpdate('3.0.0', { size: 999 });                   // zip has a different size than the json says
+  put('updates/alaaos-4.0.0.json', 'this is not json');
+  put('updates/alaaos-4.0.0.zip', 'zip-5');
+  putUpdate('5.0.0', { sha256: 'xyz' });               // bad hash text
+  putUpdate('6.0.0', { mac: HEX('b').slice(1) });      // bad signature text
+  putUpdate('7.0.0', { version: '7.0.1' });            // json says another version than its file name
+  putUpdate('8.0.0', { file: '../evil.zip' });         // wrong file name
+  putUpdate('9.0.0', { size: 6 * 1024 * 1024 });       // too big for the Kindle
+  put('updates/alaaos-10.0.0.json', '[]');
+  put('updates/random.json', '{}');
+  const r = await info();
+  assert.equal(r.version, '1.0.0');
+  assert.equal(r.ignored.length, 9, r.ignored.join(' | '));
+  assert.ok(r.ignored.every((m) => /alaaos-\d+\.\d+\.\d+\.json/.test(m)), 'each ignored upload is named');
+});
+
+test('update info: only invalid uploads means no update', async () => {
+  clearUpdates();
+  putUpdate('2.0.0', {}, null);
+  const r = await info();
+  assert.equal(r.version, null);
+  assert.equal(r.ignored.length, 1);
+});
+
+test('updates shelf: admin uploads, the Kindle password can only download', async () => {
+  clearUpdates();
+  putUpdate('3.1.4', {}, 'ZIP-BYTES-5');
+  assert.equal(await (await fetch(base + '/api/files/updates/alaaos-3.1.4.zip', { headers: DEVICE })).text(), 'ZIP-BYTES-5');
+  assert.equal((await fetch(base + '/api/upload?dev=1&path=updates%2Fevil.zip', { method: 'POST', headers: DEVICE, body: 'x' })).status, 403);
+  assert.equal((await fetch(base + '/api/upload?dev=1&path=updates%2Falaaos-9.9.9.zip', { method: 'POST', headers: AUTH, body: 'x' })).status, 200);
+  // the Kindle never gets updates through the normal sync
+  const m = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  assert.ok(!m.files.some((f) => f.shelf === 'updates'), 'updates are not part of the normal sync');
+  const opds = await (await fetch(base + '/opds', { headers: DEVICE })).text();
+  assert.doesNotMatch(opds, /updates/i);
+  clearUpdates();
+});
+
+test('report: the Alaa OS version is kept only when it looks like a version', async () => {
+  const post = (body) => fetch(base + '/api/sync/report', { method: 'POST', headers: { ...DEVICE, ...JSONH }, body: JSON.stringify(body) });
+  assert.equal((await post({ ok: true, alaaos: '0.2.0' })).status, 200);
+  assert.equal((await (await fetch(base + '/api/config', { headers: AUTH })).json()).status.alaaos, '0.2.0');
+  assert.equal((await post({ ok: true, alaaos: '<script>' })).status, 200);
+  assert.equal((await (await fetch(base + '/api/config', { headers: AUTH })).json()).status.alaaos, undefined);
+});
+
+test('page has the Updates tab', async () => {
+  const x = await (await fetch(base + '/', { headers: AUTH })).text();
+  assert.match(x, /data-panel="updates"/);
+  assert.match(x, /sign_update\.py/);
+});
