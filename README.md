@@ -7,9 +7,10 @@ at the last sync. It is the other half of **[alaaos](https://github.com/alaaabuk
 
 | Tab | What you do there |
 |---|---|
-| **Kindle** | How to connect, and what happened at the last sync (files received, settings applied, problems, battery, free space). |
+| **Kindle** | How to connect, what happened at the last sync (files received, settings applied, problems, battery, free space) and an Activity list of the last syncs. |
 | **Wallpapers** | Make a wallpaper from a photo or from text (Arabic works) with a live preview of the exact Kindle screen, add it, and choose what the Kindle shows when it sleeps: random, in order, one only, or leave it. |
-| **Books** | Upload books and manga. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
+| **Books** | Upload books and manga (works from a phone too). Rename or delete files. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
+| **Notes** | Write notes that appear on the Kindle (Alaa OS > Notes); notes written on the Kindle appear here. Newest edit wins. The Kindle's password may add and change notes, and nothing else that writes. |
 | **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, Alaa OS options. Settings you leave off stay as they are on the Kindle. |
 | **Updates** | A backup route only: Alaa OS normally updates straight from GitHub (**Update** in Alaa OS on the Kindle). Here you can upload a signed zip and its `.json` if GitHub has nothing. |
 | **Other files** | Apps and other files. Stored here, never sent to the Kindle automatically. |
@@ -69,7 +70,7 @@ Nov 2026), so a large manga collection fills it quickly. One file must stay unde
 
 ```bash
 npm install
-npm test            # 41 automated checks: access rules, settings, sync manifest, updates list, wallpaper maths
+npm test            # 47 automated checks: access rules, settings, sync manifest, updates list, wallpaper maths
 npm run dev         # http://localhost:3000   user: kindle   password: test-password-123 (local test mode only)
 ```
 

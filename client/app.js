@@ -125,6 +125,23 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button.ren');
+  if (!b) return;
+  const pathname = b.dataset.path;
+  const old = pathname.split('/').slice(1).join('/');
+  const name = prompt('New name for this file:', old);
+  if (name === null || name.trim() === '' || name.trim() === old) return;
+  b.disabled = true;
+  try {
+    await api('POST', '/api/rename', { pathname, name: name.trim() });
+    location.reload();
+  } catch (err) {
+    b.disabled = false;
+    alert(err.message);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------
 // state shared by the Kindle, Wallpapers and Settings tabs
 // ---------------------------------------------------------------------------------------------
@@ -194,6 +211,81 @@ function renderKindle() {
     ? 'You changed settings or wallpapers that the Kindle has not picked up yet.'
     : 'The Kindle has the latest settings.'));
 }
+
+/** The Activity card: the last syncs, newest first. */
+function renderLog() {
+  const box = $('#kindle-log');
+  if (!box || !state) return;
+  box.replaceChildren();
+  const log = state.log || [];
+  if (!log.length) return box.append(h('p', { class: 'muted' }, 'Nothing yet. Every time the Kindle syncs, it shows up here.'));
+  box.append(h('ul', {}, log.slice(0, 15).map((e) => h('li', { class: 'row' },
+    h('span', { class: 'name' }, `${e.ok ? 'OK' : 'Problem'}: ${e.downloaded} new file(s)${e.applied ? `, ${e.applied} setting(s)` : ''}${e.problem ? ` - ${e.problem}` : ''}`),
+    h('span', { class: 'meta' }, `${ago(e.at)}${e.alaaos ? ` - Alaa OS ${e.alaaos}` : ''}`)))));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Notes tab
+// ---------------------------------------------------------------------------------------------
+let notes = [];
+const newId = () => 'w' + [...crypto.getRandomValues(new Uint8Array(9))].map((x) => x.toString(36).padStart(2, '0')).join('');
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+function renderNotes() {
+  const list = $('#notes-list');
+  if (!list) return;
+  list.replaceChildren();
+  const live = notes.filter((n) => !n.deleted).sort((a, b) => b.updated - a.updated);
+  if (!live.length) return list.append(h('li', { class: 'empty' }, 'No notes yet.'));
+  for (const n of live) {
+    list.append(h('li', { class: 'row' },
+      h('div', { class: 'name' }, h('b', {}, n.title || '(no title)'), h('div', { class: 'notebody' }, n.text)),
+      h('span', { class: 'meta' }, new Date(n.updated * 1000).toLocaleString()),
+      h('button', { class: 'ren', type: 'button', onclick: () => editNote(n) }, 'Edit'),
+      h('button', { class: 'del', type: 'button', onclick: () => removeNote(n) }, 'Delete')));
+  }
+}
+
+function editNote(n) {
+  $('#note-id').value = n.id;
+  $('#note-title').value = n.title;
+  $('#note-text').value = n.text;
+  $('#note-cancel').hidden = false;
+  $('#note-save').textContent = 'Save changes';
+  $('#note-title').focus();
+}
+
+function resetNoteForm() {
+  $('#note-id').value = '';
+  $('#note-title').value = '';
+  $('#note-text').value = '';
+  $('#note-cancel').hidden = true;
+  $('#note-save').textContent = 'Save note';
+}
+
+async function sendNotes(changed) {
+  const r = await api('POST', '/api/notes', { notes: changed });
+  notes = r.notes;
+  renderNotes();
+}
+
+async function removeNote(n) {
+  if (!confirm(`Delete the note "${n.title || '(no title)'}"? It disappears from the Kindle at the next sync.`)) return;
+  try { await sendNotes([{ id: n.id, title: n.title, text: '', updated: nowSec(), deleted: true }]); } catch (err) { toast(err.message, true); }
+}
+
+$('#note-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const title = $('#note-title').value.trim();
+  const text = $('#note-text').value;
+  if (!title && !text.trim()) return toast('Write something first.', true);
+  try {
+    await sendNotes([{ id: $('#note-id').value || newId(), title, text, updated: nowSec(), deleted: false }]);
+    resetNoteForm();
+    toast('Saved. Your Kindle gets it the next time you press Sync.');
+  } catch (err) { toast(err.message, true); }
+});
+$('#note-cancel')?.addEventListener('click', resetNoteForm);
 
 function renderConnect() {
   $('#site-url').textContent = location.origin;
@@ -380,7 +472,9 @@ api('GET', '/api/config').then((data) => {
   state = data;
   renderConnect();
   renderKindle();
+  renderLog();
   renderSettings();
   renderWallpaperList();
   renderUpdates();
 }).catch((err) => toast(`Could not load settings: ${err.message}`, true));
+api('GET', '/api/notes').then((r) => { notes = r.notes; renderNotes(); }).catch(() => {});

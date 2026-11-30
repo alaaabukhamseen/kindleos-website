@@ -21,7 +21,8 @@ select,input[type=file],input[type=text],input[type=number],textarea{width:100%;
 textarea{min-height:6rem}
 button{font:inherit;padding:.5rem .9rem;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 button.main{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);margin-top:.9rem}
-button.del{color:var(--bad);padding:.2rem .6rem;font-size:.85rem}
+button.del{color:var(--bad);padding:.2rem .6rem;font-size:.85rem}button.ren{padding:.2rem .6rem;font-size:.85rem}
+.notebody{white-space:pre-wrap;overflow-wrap:anywhere;margin:.2rem 0 0;color:var(--mute);font-size:.9rem}
 button:disabled{opacity:.5;cursor:default}
 ul{list-style:none;margin:0;padding:0}
 li.row{display:flex;gap:.6rem;align-items:center;padding:.55rem 0;border-top:1px solid var(--line)}
@@ -45,7 +46,7 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:1rem 0}legend{col
 .grid .cap{display:flex;flex-direction:column;gap:.3rem;font-size:.8rem;margin-top:.4rem}.fname{overflow-wrap:anywhere;color:var(--mute)}
 .grid .pick{display:none;color:var(--ink);margin:0}.grid.picking .pick{display:block}
 .studio{display:grid;grid-template-columns:minmax(0,1fr) 15rem;gap:1.2rem}
-@media (max-width:42rem){.studio{grid-template-columns:1fr}.setting{grid-template-columns:1fr}}
+@media (max-width:42rem){.studio{grid-template-columns:1fr}.setting{grid-template-columns:1fr}button,select,input[type=file]{min-height:2.7rem}li.row{flex-wrap:wrap}}
 #studio-preview{width:100%;max-width:15rem;aspect-ratio:1072/1448;border:1px solid var(--line);background:#fff;border-radius:4px}
 .seg{display:flex;gap:.4rem;margin-bottom:.6rem}.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
@@ -60,7 +61,7 @@ function shelfList(files, id) {
     .filter((f) => f.p && f.p.shelf === id)
     .sort((a, b) => naturalCompare(a.p.name, b.p.name));
   const rows = mine.length
-    ? mine.map((f) => `<li class="row"><span class="name"><a href="/api/files/${id}/${encodeURIComponent(f.p.name)}">${esc(f.p.name)}</a></span><span class="meta">${mb(f.size)}</span><button class="del" data-path="${esc(f.pathname)}">Delete</button></li>`).join('')
+    ? mine.map((f) => `<li class="row"><span class="name"><a href="/api/files/${id}/${encodeURIComponent(f.p.name)}">${esc(f.p.name)}</a></span><span class="meta">${mb(f.size)}</span><button class="ren" data-path="${esc(f.pathname)}">Rename</button><button class="del" data-path="${esc(f.pathname)}">Delete</button></li>`).join('')
     : '<li class="empty">Nothing here yet.</li>';
   const label = SHELVES.find((s) => s.id === id).label;
   return `<h2>${esc(label)}</h2><div class="card"><ul>${rows}</ul></div>`;
@@ -84,6 +85,7 @@ export async function GET(request) {
   <button data-tab="kindle" role="tab">Kindle</button>
   <button data-tab="wallpapers" role="tab">Wallpapers</button>
   <button data-tab="books" role="tab">Books</button>
+  <button data-tab="notes" role="tab">Notes</button>
   <button data-tab="settings" role="tab">Settings</button>
   <button data-tab="updates" role="tab">Updates</button>
   <button data-tab="files" role="tab">Other files</button>
@@ -102,6 +104,23 @@ export async function GET(request) {
   </div>
   <h2>Last sync</h2>
   <div class="card" id="kindle-status"><p class="muted">Loading...</p></div>
+  <h2>Activity</h2>
+  <div class="card" id="kindle-log"><p class="muted">Loading...</p></div>
+</section>
+
+<section data-panel="notes" hidden>
+  <h2>Notes</h2>
+  <p class="muted">Notes you write here appear on the Kindle (Alaa OS > Notes) the next time it syncs, and notes you write on the Kindle appear here.
+  Whichever side was edited last wins. Keep secrets out of notes: the Kindle stores them as plain text.</p>
+  <form class="card" id="note-form">
+    <label for="note-title">Title</label><input id="note-title" type="text" maxlength="120" dir="auto">
+    <label for="note-text">Note</label><textarea id="note-text" dir="auto" maxlength="20000"></textarea>
+    <input type="hidden" id="note-id">
+    <button class="main" type="submit" id="note-save">Save note</button>
+    <button type="button" id="note-cancel" hidden>Cancel editing</button>
+  </form>
+  <h2>Your notes</h2>
+  <div class="card"><ul id="notes-list"><li class="empty">Loading...</li></ul></div>
 </section>
 
 <section data-panel="wallpapers" hidden>

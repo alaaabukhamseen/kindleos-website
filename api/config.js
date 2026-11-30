@@ -18,7 +18,8 @@ export async function GET(request) {
   if (denied) return denied;
   const config = (await readJson('settings')) || defaultConfig();
   const status = await readJson('status');
-  return json({ schema: SCHEMA, config, revision: revisionOf(config), status, wallpapers: await wallpaperNames(), deviceLogin: deviceLoginEnabled() });
+  const log = (await readJson('log'))?.entries || [];
+  return json({ schema: SCHEMA, config, revision: revisionOf(config), status, log, wallpapers: await wallpaperNames(), deviceLogin: deviceLoginEnabled() });
 }
 
 export async function PUT(request) {

@@ -34,7 +34,7 @@ test.after(() => { server.close(); fs.rmSync(data, { recursive: true, force: tru
 test('every route refuses a missing or wrong password', async () => {
   for (const [method, p] of [['GET', '/'], ['GET', '/opds'], ['GET', '/opds/manga'], ['GET', '/api/catalog'],
     ['GET', '/api/files/books/Dune.epub'], ['HEAD', '/api/files/books/Dune.epub'],
-    ['POST', '/api/delete']]) {
+    ['POST', '/api/delete'], ['POST', '/api/rename'], ['GET', '/api/notes'], ['POST', '/api/notes']]) {
     for (const h of [{}, BAD]) {
       const r = await fetch(base + p, { method, headers: h, body: method === 'POST' ? '{}' : undefined });
       assert.equal(r.status, 401, `${method} ${p}`);
@@ -476,4 +476,95 @@ test('the file route: /api/files/<shelf>/<name> reaches the plain function, with
   const rewrites = JSON.parse(fs.readFileSync(new URL('./vercel.json', import.meta.url))).rewrites;
   assert.ok(rewrites.some((r) => r.source === '/api/files/:shelf/:name' && r.destination === '/api/file?shelf=:shelf&name=:name'));
   assert.ok(!fs.existsSync(new URL('./api/files', import.meta.url)), 'no catch-all route folder is left');
+});
+
+// ---------------------------------------------------------------------------------------------
+// notes, rename, activity log
+// ---------------------------------------------------------------------------------------------
+const { mergeNotes, cleanNote } = await import('./lib/notes.js');
+
+test('notes: merge keeps the newest edit, deletions win ties, odd input is dropped', () => {
+  const a = { id: 'note-aaaa', title: 'A', text: 'old', updated: 100 };
+  const merged = mergeNotes([a], [{ ...a, text: 'newer', updated: 200 }, { ...a, id: 'note-bbbb', title: 'B', updated: 50 }], 1000);
+  assert.equal(merged.find((n) => n.id === 'note-aaaa').text, 'newer');
+  assert.equal(merged.length, 2);
+  assert.equal(mergeNotes([a], [{ ...a, text: 'older', updated: 50 }], 1000)[0].text, 'old', 'an older edit never wins');
+  const tie = mergeNotes([a], [{ id: 'note-aaaa', updated: 100, deleted: true }], 1000);
+  assert.equal(tie.find((n) => n.id === 'note-aaaa').deleted, true, 'on a tie the deletion wins');
+  assert.equal(tie[0].text, '', 'a deleted note carries no text');
+  for (const bad of [null, 5, 'x', [], { id: '../x', updated: 1 }, { id: 'ok-idok', updated: -1 }, { id: 'ok-idok', updated: 1.5 }, { id: 'ok-idok' }, { id: 'a', updated: 1 }]) {
+    assert.equal(cleanNote(bad), null, JSON.stringify(bad));
+  }
+  const long = cleanNote({ id: 'note-long', title: 't'.repeat(500), text: 'x'.repeat(50000) + '\u0000', updated: 1 });
+  assert.equal(long.title.length, 120);
+  assert.equal(long.text.length, 20000);
+  const old = mergeNotes([{ id: 'note-gone', updated: 10, deleted: true }], [], 10 + 61 * 24 * 3600);
+  assert.equal(old.length, 0, 'old deletions are forgotten after 60 days');
+  const many = Array.from({ length: 400 }, (_, i) => ({ id: 'note-' + String(i).padStart(4, '0'), title: 'n', text: '', updated: i + 1 }));
+  assert.equal(mergeNotes([], many, 1000).filter((n) => !n.deleted).length, 300, 'at most 300 notes');
+});
+
+test('notes: the website and the Kindle can both write; wrong logins and other sites cannot', async () => {
+  const JSONHDR = { 'Content-Type': 'application/json' };
+  const T0 = Math.floor(Date.now() / 1000);
+  const send = (headers, body) => fetch(base + '/api/notes', { method: 'POST', headers: { ...headers, ...JSONHDR }, body: JSON.stringify(body) });
+  let r = await send(AUTH, { notes: [{ id: 'web-note-1', title: 'From the web', text: 'hello', updated: T0 }] });
+  assert.equal(r.status, 200);
+  r = await send(DEVICE, { notes: [{ id: 'kindle-note-1', title: 'From the Kindle', text: 'hi', updated: T0 + 1 }] });
+  assert.equal(r.status, 200);
+  const list = (await (await fetch(base + '/api/notes', { headers: DEVICE })).json()).notes;
+  assert.deepEqual(list.map((n) => n.id).sort(), ['kindle-note-1', 'web-note-1']);
+  assert.equal((await send(BAD, { notes: [] })).status, 401);
+  assert.equal((await send({ ...AUTH, Origin: 'https://evil.example' }, { notes: [] })).status, 403);
+  assert.equal((await fetch(base + '/api/notes', { method: 'POST', headers: { ...AUTH, 'Content-Type': 'text/plain' }, body: '{}' })).status, 403);
+  assert.equal((await send(AUTH, { notes: 'nope' })).status, 400);
+  assert.equal((await fetch(base + '/api/notes', { method: 'POST', headers: { ...AUTH, ...JSONHDR }, body: '{oops' })).status, 400);
+  assert.equal((await fetch(base + '/api/notes', { method: 'POST', headers: { ...AUTH, ...JSONHDR }, body: JSON.stringify({ notes: [], pad: 'x'.repeat(500000) }) })).status, 413);
+  // a deletion from the Kindle reaches the website list as a tombstone
+  r = await send(DEVICE, { notes: [{ id: 'web-note-1', updated: T0 + 5, deleted: true }] });
+  const after = (await r.json()).notes;
+  assert.equal(after.find((n) => n.id === 'web-note-1').deleted, true);
+  // the Kindle's password still cannot do anything else that writes
+  assert.equal((await fetch(base + '/api/delete', { method: 'POST', headers: { ...DEVICE, ...JSONHDR }, body: JSON.stringify({ pathname: 'books/Dune.epub' }) })).status, 403);
+  assert.equal((await fetch(base + '/api/rename', { method: 'POST', headers: { ...DEVICE, ...JSONHDR }, body: JSON.stringify({ pathname: 'books/Dune.epub', name: 'x.epub' }) })).status, 403);
+});
+
+test('rename: moves one file, never overwrites, refuses odd names, follows a single wallpaper', async () => {
+  const JSONHDR = { 'Content-Type': 'application/json' };
+  const ren = (pathname, name, headers = AUTH) => fetch(base + '/api/rename', { method: 'POST', headers: { ...headers, ...JSONHDR }, body: JSON.stringify({ pathname, name }) });
+  put('books/rename-me.epub', 'RM');
+  put('books/taken.epub', 'TAKEN');
+  assert.equal((await ren('books/rename-me.epub', 'renamed.epub')).status, 200);
+  assert.equal(fs.existsSync(path.join(data, 'books/rename-me.epub')), false);
+  assert.equal(fs.readFileSync(path.join(data, 'books/renamed.epub'), 'utf8'), 'RM');
+  assert.equal((await ren('books/renamed.epub', 'taken.epub')).status, 409);
+  assert.equal(fs.readFileSync(path.join(data, 'books/taken.epub'), 'utf8'), 'TAKEN', 'the other file is untouched');
+  assert.equal(fs.existsSync(path.join(data, 'books/renamed.epub')), true, 'the file kept its name after a refused rename');
+  for (const bad of ['', '  ', '../x.epub', 'a/b.epub', '.hidden', 'x'.repeat(201), 'a\\b', 'tab\tname']) {
+    assert.equal((await ren('books/renamed.epub', bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await ren('books/missing.epub', 'new.epub')).status, 404);
+  assert.equal((await ren('../etc/passwd', 'x')).status, 400);
+  assert.equal((await ren('nope/x.epub', 'y.epub')).status, 400);
+  assert.equal((await ren('books/renamed.epub', 'x.epub', BAD)).status, 401);
+  // a wallpaper chosen as "the only one" keeps working after a rename
+  put('wallpapers/pic.png', 'PNG');
+  await fetch(base + '/api/config', { method: 'PUT', headers: { ...AUTH, ...JSONHDR }, body: JSON.stringify({ settings: {}, wallpaper: { mode: 'single', single: 'pic.png' } }) });
+  assert.equal((await ren('wallpapers/pic.png', 'pic2.png')).status, 200);
+  const cfg = await (await fetch(base + '/api/config', { headers: AUTH })).json();
+  assert.equal(cfg.config.wallpaper.single, 'pic2.png');
+});
+
+test('activity log: every report is added, newest first, capped at 40', async () => {
+  const JSONHDR = { 'Content-Type': 'application/json' };
+  for (let i = 0; i < 43; i++) {
+    const r = await fetch(base + '/api/sync/report', { method: 'POST', headers: { ...DEVICE, ...JSONHDR },
+      body: JSON.stringify({ ok: i % 2 === 0, downloaded: i === 42 ? ['last.epub'] : [], failed: i === 41 ? [{ name: 'x.epub', error: 'disk full' }] : [], alaaos: '0.4.0' }) });
+    assert.equal(r.status, 200);
+  }
+  const cfg = await (await fetch(base + '/api/config', { headers: AUTH })).json();
+  assert.equal(cfg.log.length, 40);
+  assert.equal(cfg.log[0].downloaded, 1, 'newest first');
+  assert.equal(cfg.log[1].problem, 'x.epub: disk full');
+  assert.equal(cfg.log[0].alaaos, '0.4.0');
 });
