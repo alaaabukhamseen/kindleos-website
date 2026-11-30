@@ -568,3 +568,35 @@ test('activity log: every report is added, newest first, capped at 40', async ()
   assert.equal(cfg.log[1].problem, 'x.epub: disk full');
   assert.equal(cfg.log[0].alaaos, '0.4.0');
 });
+
+test('notes: a timestamp far in the future cannot lock a note forever', () => {
+  const now = 1_800_000_000;
+  const poisoned = mergeNotes([], [{ id: 'note-lock1', title: 'x', text: 'evil', updated: 4_000_000_000 }], now)[0];
+  assert.ok(poisoned.updated <= now + 24 * 3600, 'clamped to about one day ahead');
+  const fixed = mergeNotes([poisoned], [{ id: 'note-lock1', title: 'x', text: 'fixed by owner', updated: now + 3 * 24 * 3600 }], now + 3 * 24 * 3600 + 5);
+  assert.equal(fixed[0].text, 'fixed by owner', 'a later honest edit wins after a day or two');
+  const tomb = mergeNotes([], [{ id: 'note-lock2', updated: 4_000_000_000, deleted: true }], now)[0];
+  assert.ok(tomb.updated <= now + 24 * 3600);
+  assert.equal(mergeNotes([tomb], [], now + 61 * 24 * 3600).length, 0, 'such a deletion is forgotten like any other');
+});
+
+test('security headers: the page forbids framing and inline scripts; files and answers are not sniffed', async () => {
+  const page = await fetch(base + '/', { headers: AUTH });
+  assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  const csp = page.headers.get('content-security-policy');
+  assert.match(csp, /script-src 'self'(;|$)/);
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /base-uri 'none'/);
+  assert.doesNotMatch(csp, /unsafe-eval/);
+  assert.doesNotMatch(csp.match(/script-src[^;]*/)[0], /unsafe-inline/);
+  const html = await page.text();
+  assert.doesNotMatch(html, /<script(?![^>]*(src=|type="application\/json"))/i, 'the page has no inline script');
+  assert.doesNotMatch(html, /\son[a-z]+=/i, 'the page has no inline event handlers');
+  const file = await fetch(base + '/api/files/books/Dune.epub', { headers: DEVICE });
+  assert.equal(file.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(file.headers.get('content-security-policy'), /sandbox/);
+  const api = await fetch(base + '/api/notes', { headers: DEVICE });
+  assert.equal(api.headers.get('x-content-type-options'), 'nosniff');
+});

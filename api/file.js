@@ -1,7 +1,7 @@
 // Serves one file. Reached as /api/files/<shelf>/<name> (vercel.json rewrites that to this plain function, which is
 // more dependable on Vercel than a "catch-all" file name) or directly as /api/file?shelf=...&name=...
 import { guard } from '../lib/auth.js';
-import { disposition } from '../lib/http.js';
+import { disposition, SECURITY_HEADERS } from '../lib/http.js';
 import { parsePathname } from '../lib/config.js';
 import { read, stat } from '../lib/store.js';
 
@@ -19,6 +19,8 @@ function headers(file, name) {
     'Content-Length': String(file.size),
     'Content-Disposition': disposition(name),
     'Cache-Control': 'private, no-store',
+    ...SECURITY_HEADERS,
+    'Content-Security-Policy': "default-src 'none'; sandbox", // a downloaded file never runs as part of this site
   };
 }
 

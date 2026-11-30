@@ -2,6 +2,7 @@ import { guard, sessionCookie } from '../lib/auth.js';
 import { list, localMode } from '../lib/store.js';
 import { SHELVES, parsePathname, naturalCompare } from '../lib/config.js';
 import { esc } from '../lib/opds.js';
+import { SECURITY_HEADERS, PAGE_CSP } from '../lib/http.js';
 
 const mb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
 
@@ -207,6 +208,6 @@ export async function GET(request) {
 <script type="module" src="/app.js"></script>
 </body></html>`;
   return new Response(html, {
-    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(request) },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookie(request), 'Content-Security-Policy': PAGE_CSP, ...SECURITY_HEADERS },
   });
 }
