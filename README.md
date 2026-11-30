@@ -11,7 +11,7 @@ at the last sync. It is the other half of **[alaaos](https://github.com/alaaabuk
 | **Wallpapers** | Make a wallpaper from a photo or from text (Arabic works) with a live preview of the exact Kindle screen, add it, and choose what the Kindle shows when it sleeps: random, in order, one only, or leave it. |
 | **Books** | Upload books and manga. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
 | **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, Alaa OS options. Settings you leave off stay as they are on the Kindle. |
-| **Updates** | Publish a new version of Alaa OS for your Kindle (upload the signed zip and its `.json`). It is stored here but only installs when you press **Update** in Alaa OS on the Kindle. |
+| **Updates** | A backup route only: Alaa OS normally updates straight from GitHub (**Update** in Alaa OS on the Kindle). Here you can upload a signed zip and its `.json` if GitHub has nothing. |
 | **Other files** | Apps and other files. Stored here, never sent to the Kindle automatically. |
 
 Also: `/opds` is a catalog you can add in KOReader to browse your books directly (optional), `/api/catalog` is a JSON list.

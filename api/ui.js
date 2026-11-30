@@ -160,13 +160,12 @@ export async function GET(request) {
 
 <section data-panel="updates" hidden>
   <h2>Alaa OS updates</h2>
-  <p class="muted">Updates are never sent to the Kindle by themselves. They only install when you press <b>Update</b> in Alaa OS on the Kindle, and only if they are signed with your secret key (the Kindle checks this; this website never has the key).</p>
+  <p class="muted"><b>You normally do not need this tab.</b> Alaa OS updates straight from GitHub: on the Kindle tap <b>Update</b>, then <b>Check for an update</b>. This tab is only a backup route for when GitHub has nothing. Updates are never sent to the Kindle by themselves, and only install if they are signed with your secret key (the Kindle checks this; this website never has the key).</p>
   <div class="card" id="update-status"><p class="muted">Loading...</p></div>
-  <h2>Publish a new version</h2>
+  <h2>Backup: publish a version here</h2>
   <div class="card">
     <ol>
-      <li>On your computer, in the <b>alaaos</b> folder, build it: <code>./make_release.sh</code></li>
-      <li>Sign it: <code>python3 tools/sign_update.py sign dist/alaaos-X.Y.Z.zip --notes "What is new"</code></li>
+      <li>On your computer, in the <b>alaaos</b> folder: <code>./make_release.sh</code> then <code>python3 tools/sign_update.py sign dist/alaaos-X.Y.Z.zip</code></li>
       <li>Upload the two files below: <code>alaaos-X.Y.Z.zip</code> and <code>alaaos-X.Y.Z.json</code></li>
       <li>On the Kindle open Alaa OS and press <b>Update</b>.</li>
     </ol>
