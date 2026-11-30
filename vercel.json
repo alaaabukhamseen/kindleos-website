@@ -2,8 +2,21 @@
   "framework": null,
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/", "destination": "/api/ui" },
-    { "source": "/opds", "destination": "/api/opds" },
-    { "source": "/opds/:shelf", "destination": "/api/opds?shelf=:shelf" }
+    {
+      "source": "/",
+      "destination": "/api/ui"
+    },
+    {
+      "source": "/opds",
+      "destination": "/api/opds"
+    },
+    {
+      "source": "/opds/:shelf",
+      "destination": "/api/opds?shelf=:shelf"
+    },
+    {
+      "source": "/api/files/:shelf/:name",
+      "destination": "/api/file?shelf=:shelf&name=:name"
+    }
   ]
 }

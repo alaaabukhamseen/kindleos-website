@@ -1,17 +1,16 @@
-import { guard } from '../../lib/auth.js';
-import { disposition } from '../../lib/http.js';
-import { parsePathname } from '../../lib/config.js';
-import { read, stat } from '../../lib/store.js';
+// Serves one file. Reached as /api/files/<shelf>/<name> (vercel.json rewrites that to this plain function, which is
+// more dependable on Vercel than a "catch-all" file name) or directly as /api/file?shelf=...&name=...
+import { guard } from '../lib/auth.js';
+import { disposition } from '../lib/http.js';
+import { parsePathname } from '../lib/config.js';
+import { read, stat } from '../lib/store.js';
 
 function target(request) {
-  const raw = new URL(request.url).pathname.replace(/^\/api\/files\//, '');
-  let decoded;
-  try {
-    decoded = raw.split('/').map(decodeURIComponent).join('/');
-  } catch {
-    return null;
-  }
-  return parsePathname(decoded);
+  const q = new URL(request.url).searchParams;
+  const shelf = q.get('shelf');
+  const name = q.get('name');
+  if (shelf === null || name === null) return null;
+  return parsePathname(`${shelf}/${name}`);
 }
 
 function headers(file, name) {
@@ -29,7 +28,7 @@ export async function GET(request) {
   const t = target(request);
   if (!t) return new Response('Bad path', { status: 400 });
   const file = await read(t.pathname);
-  if (!file) return new Response('Not found', { status: 404 });
+  if (!file) return new Response(`Not found: ${t.pathname}`, { status: 404 });
   return new Response(file.stream, { headers: headers(file, t.name) });
 }
 

@@ -13,7 +13,10 @@ const routes = [
   [/^\/$/, '/api/ui.js'],
   [/^\/opds$/, '/api/opds.js'],
   [/^\/opds\/([a-z]+)$/, '/api/opds.js', (m, u) => u.searchParams.set('shelf', m[1])],
-  [/^\/api\/files\//, '/api/files/[...path].js'],
+  [/^\/api\/files\/([^/]+)\/([^/]+)$/, '/api/file.js', (m, u) => { // same as the rewrite in vercel.json
+    try { u.searchParams.set('shelf', decodeURIComponent(m[1])); u.searchParams.set('name', decodeURIComponent(m[2])); } catch { u.searchParams.set('shelf', '%'); }
+  }],
+  [/^\/api\/file$/, '/api/file.js'],
   [/^\/api\/(ui|opds|catalog|delete|upload|config)$/, null],
   [/^\/api\/sync\/(manifest|report)$/, null, (m) => m],
   [/^\/api\/update\/(info)$/, null, (m) => m],

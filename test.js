@@ -406,3 +406,74 @@ test('page has the Updates tab', async () => {
   assert.match(x, /data-panel="updates"/);
   assert.match(x, /sign_update\.py/);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Vercel Blob lookups (a stand-in for the library that copies its flaw: get(pathname) does not escape the name)
+// ---------------------------------------------------------------------------------------------
+const storeModule = await import('./lib/store.js'); // (after the test data folder is set up above)
+
+function fakeBlobLibrary(files) {
+  const url = (p) => `https://store1.private.blob.vercel-storage.com/${encodeURI(p).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;
+  const all = Object.keys(files).map((p) => ({ pathname: p, size: files[p].length, url: url(p), uploadedAt: new Date().toISOString() }));
+  const calls = { getWith: [] };
+  return {
+    calls,
+    list: async ({ prefix = '', limit = 1000, cursor } = {}) => {
+      const hits = all.filter((b) => b.pathname.startsWith(prefix));
+      const start = cursor ? Number(cursor) : 0;
+      const slice = hits.slice(start, start + Math.min(limit, 2)); // tiny pages to exercise paging
+      const more = start + slice.length < hits.length;
+      return { blobs: slice, hasMore: more, cursor: more ? String(start + slice.length) : undefined };
+    },
+    get: async (urlOrPathname, opts) => {
+      calls.getWith.push(urlOrPathname);
+      if (opts?.access !== 'private') throw new Error('access is required');
+      if (!/^https:\/\//.test(urlOrPathname)) return null; // the real library builds an unescaped address from a plain name: odd names come back not found
+      const hit = all.find((b) => b.url === urlOrPathname);
+      if (!hit) return null;
+      return { statusCode: 200, stream: new Response(files[hit.pathname]).body, blob: { size: hit.size } };
+    },
+  };
+}
+
+test('storage lookups find files whose names contain spaces, # ? % or Arabic letters, and never the wrong file', async () => {
+  const files = {
+    'wallpapers/plain.png': 'p', 'wallpapers/a b.png': 'space', 'wallpapers/50% off #1?.png': 'odd', 'books/كتاب جميل.epub': 'arabic',
+    'wallpapers/a.png': 'AAA', 'wallpapers/a.png.bak': 'BAK', 'wallpapers/a.png.old': 'OLD', 'wallpapers/a.png.zzz': 'ZZZ',
+  };
+  const fake = fakeBlobLibrary(files);
+  storeModule._useBlobSdkForTests(fake);
+  process.env.KINDLEOS_LOCAL = '0';
+  try {
+    for (const name of Object.keys(files)) {
+      const r = await storeModule.read(name);
+      assert.ok(r, `${name} must be found`);
+      assert.equal(await new Response(r.stream).text(), files[name], name);
+      assert.equal((await storeModule.stat(name)).size, files[name].length, `size of ${name}`);
+    }
+    assert.equal(await storeModule.read('wallpapers/missing.png'), null);
+    assert.equal(await storeModule.stat('wallpapers/missing.png'), null);
+    assert.equal(await storeModule.read('wallpapers/a'), null, 'a prefix of another name is not a match');
+    assert.ok(fake.calls.getWith.every((x) => /^https:\/\//.test(x)), 'the library is only ever asked with a real address');
+  } finally {
+    process.env.KINDLEOS_LOCAL = '1';
+    storeModule._useBlobSdkForTests(null);
+  }
+});
+
+test('the file route: /api/files/<shelf>/<name> reaches the plain function, with odd names and without catch-all file names', async () => {
+  put('wallpapers/50% off #1?.png', 'odd-name');
+  put('wallpapers/with space.png', 'space-name');
+  const odd = await fetch(base + '/api/files/wallpapers/' + encodeURIComponent('50% off #1?.png'), { headers: DEVICE });
+  assert.equal(odd.status, 200);
+  assert.equal(await odd.text(), 'odd-name');
+  assert.equal(await (await fetch(base + '/api/files/wallpapers/with%20space.png', { headers: DEVICE })).text(), 'space-name');
+  const missing = await fetch(base + '/api/files/wallpapers/nothing-here.png', { headers: DEVICE });
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /Not found: wallpapers\/nothing-here\.png/, 'the 404 says which file was not found');
+  // the direct form works too, and the rewrite really is in vercel.json
+  assert.equal(await (await fetch(base + '/api/file?shelf=wallpapers&name=with%20space.png', { headers: DEVICE })).text(), 'space-name');
+  const rewrites = JSON.parse(fs.readFileSync(new URL('./vercel.json', import.meta.url))).rewrites;
+  assert.ok(rewrites.some((r) => r.source === '/api/files/:shelf/:name' && r.destination === '/api/file?shelf=:shelf&name=:name'));
+  assert.ok(!fs.existsSync(new URL('./api/files', import.meta.url)), 'no catch-all route folder is left');
+});
