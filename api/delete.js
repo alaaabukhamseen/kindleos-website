@@ -1,7 +1,7 @@
 import { guard, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname } from '../lib/config.js';
-import { remove } from '../lib/store.js';
+import { remove, readJson, writeJson } from '../lib/store.js';
 
 export async function POST(request) {
   const denied = await guard(request);
@@ -18,5 +18,12 @@ export async function POST(request) {
   const t = parsePathname(body?.pathname);
   if (!t) return json({ error: 'Bad path' }, 400);
   await remove(t.pathname); // one file, exactly the one the user clicked
+  if (t.shelf === 'wallpapers') {
+    // the Kindle must not be told to show a picture that no longer exists
+    const cfg = await readJson('settings');
+    if (cfg?.wallpaper?.mode === 'single' && cfg.wallpaper.single === t.name) {
+      await writeJson('settings', { ...cfg, wallpaper: { mode: 'keep' }, updatedAt: new Date().toISOString() });
+    }
+  }
   return json({ ok: true });
 }

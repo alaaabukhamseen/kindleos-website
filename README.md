@@ -1,93 +1,86 @@
-# KindleOS
+# Alaa OS control website
 
-Tools for a jailbroken Kindle Paperwhite 4 running KOReader.
+A private website that controls your Kindle. Send wallpapers and books, change Kindle settings, and see what happened
+at the last sync. It is the other half of **[alaaos](https://github.com/alaaabukhamseen/alaaos)**, the Kindle side
+(a KOReader plugin). The Kindle cannot be reached from the internet, so it **pulls**: in Alaa OS you tap
+**Sync with my website** and the Kindle downloads what is new and applies your settings.
 
-- `tools/merge_chapters.py` merges chapters into one file.
-- `site/` is a private library website (upload page + OPDS catalog for KOReader) that runs on Vercel.
+| Tab | What you do there |
+|---|---|
+| **Kindle** | How to connect, and what happened at the last sync (files received, settings applied, problems, battery, free space). |
+| **Wallpapers** | Make a wallpaper from a photo or from text (Arabic works) with a live preview of the exact Kindle screen, add it, and choose what the Kindle shows when it sleeps: random, in order, one only, or leave it. |
+| **Books** | Upload books and manga. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
+| **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, Alaa OS options. Settings you leave off stay as they are on the Kindle. |
+| **Other files** | Apps and other files. Stored here, never sent to the Kindle automatically. |
 
-## 1. Merge manga chapters
+Also: `/opds` is a catalog you can add in KOReader to browse your books directly (optional), `/api/catalog` is a JSON list.
 
-PDF chapters become one PDF, image folders and CBZ/ZIP chapters become one CBZ.
-Chapters are ordered naturally (chapter 2 before chapter 10). Your originals are never
-changed and an existing output file is never overwritten.
+## How the Kindle stays safe
+
+- **Two passwords.** `LIBRARY_PASSWORD` does everything. `LIBRARY_DEVICE_PASSWORD` (recommended) is the one you type on the
+  Kindle: it can only read files, fetch the settings and report its sync, so a lost Kindle cannot upload, delete or change
+  anything here.
+- **The Kindle only applies the 8 settings** listed in `lib/settings-schema.json` (the plugin carries an identical copy).
+  Unknown or out-of-range values are refused, so even a hacked website cannot make the Kindle change anything else.
+- **Nothing is deleted or overwritten on the Kindle.** A file with the same name is left alone. Downloads go to a `.part`
+  file first and are renamed only when complete. File names with `/`, `..` or odd characters, unknown shelves and impossible
+  sizes are refused.
+- Apps are never installed automatically.
+- Settings are applied only when you changed them here since the last sync, so a change you make on the Kindle is not undone
+  every time you sync.
+
+## Deploy it on Vercel
+
+You need a free Vercel account and this repository on GitHub. Nothing to install on your computer.
+
+1. **Import the repository.** On vercel.com: **Add New... > Project > Import Git Repository**, pick this repository (Vercel asks
+   to connect to GitHub the first time: allow it for this one repository). Leave **Framework Preset** on *Other* and **Root Directory**
+   on `./`.
+2. **Add the two passwords before you deploy.** Open **Environment Variables** on the same page and add:
+   - `LIBRARY_PASSWORD`: your website password. Use a long passphrase (at least 8 characters is enforced, 16+ is better).
+   - `LIBRARY_DEVICE_PASSWORD`: a *different* password for the Kindle (at least 8 characters).
+   Then press **Deploy**. (Until the file store below exists, uploads will not work.)
+3. **Create the private file store.** In the project open the **Storage** tab > **Create Storage > Blob**. Choose access **Private**,
+   give it a name, tick **Add a read-write token env var to this connection**, and press **Create**. It connects to the project.
+4. **Deploy again** so the site sees the store: **Deployments > the latest one > ... > Redeploy**.
+5. Open the address Vercel gives you. The browser asks for a login: user `kindle`, password = `LIBRARY_PASSWORD`.
+
+If the address shows a Vercel login page instead of the site's own password box, turn off **Vercel Authentication** for production in
+**Settings > Deployment Protection**; the Kindle cannot pass a Vercel login.
+
+Command-line alternative (from a clone of this repo): `npx vercel login`, `npx vercel link`,
+`npx vercel blob create-store alaaos-files --access private --yes`, `npx vercel env add LIBRARY_PASSWORD production`,
+`npx vercel env add LIBRARY_DEVICE_PASSWORD production`, `npx vercel deploy --prod`.
+
+Good to know: Vercel Hobby (free) includes 1 GB of Blob storage and 10 GB of transfer per month (checked on Vercel's pricing page,
+Nov 2026), so a large manga collection fills it quickly. One file must stay under 3.5 GB (the Kindle's limit).
+
+## Connect the Kindle (once)
+
+1. Install Alaa OS on the Kindle (see the **alaaos** repository).
+2. On the Kindle: **Alaa OS > Sync with my website > Set up**. Type the website address (for example `my-site.vercel.app`) and the
+   **Kindle password**.
+3. Tap **Sync now**. From then on, after you add things here, tap **Sync now** (or switch on "Sync with this website when Alaa OS
+   opens" in the Settings tab).
+
+## Run it on your computer
 
 ```bash
-python3 tools/merge_chapters.py one-piece-1-10.pdf ~/Downloads/op/ch*.pdf
-python3 tools/merge_chapters.py one-piece-vol1.cbz ~/Downloads/one-piece/
-python3 tools/merge_chapters.py --dry-run out.pdf ~/Downloads/op/*.pdf   # only show the order
-```
-
-PDF merging uses `pdfunite` (package `poppler-utils`, already installed on this PC).
-
-## 2. The library site (`site/`)
-
-What it does:
-
-- `https://YOUR-SITE.vercel.app/` is the web page: upload files to a shelf (Books, Manga, Apps, Other), download, delete.
-- `https://YOUR-SITE.vercel.app/opds` is the catalog you add in KOReader. It lists Books, Manga and Other.
-- `/api/catalog` is a JSON list of everything including Apps, for a future Kindle app installer.
-- Everything asks for the password (user `kindle`). Files live in a **private** Vercel Blob store.
-
-Notes:
-
-- KOReader's catalog browser only shows files it can open (epub, pdf, cbz, ...). A `.zip` app package is therefore
-  not in `/opds`; apps are served by `/api/catalog` instead.
-- Vercel Hobby (free) includes 1 GB of Blob storage and 10 GB of transfer per month (checked on Vercel's pricing page, Nov 2026).
-  Large manga collections fill 1 GB quickly.
-- One file must stay under 3.5 GB (the Kindle's storage cannot hold 4 GB files).
-- Uploading never overwrites: a file with the same name is refused. Delete asks for confirmation.
-
-### Try it on this PC first
-
-```bash
-cd site
 npm install
-node --test test.js        # 12 automated checks
-npm run dev                # http://localhost:3000  user: kindle  password: test-password-123
+npm test            # 30 automated checks: access rules, settings, sync manifest, wallpaper maths
+npm run dev         # http://localhost:3000   user: kindle   password: test-password-123 (local test mode only)
 ```
 
-Local files go in `site/.data/` (ignored by git). This mode never touches Vercel.
+Local mode keeps files in `.data/` (git ignores it) and never touches Vercel. The browser code is bundled into `public/app.js`
+(`npm run build:client`); that file is committed because Vercel does not build this project.
 
-### Put it on Vercel
+## Tools
 
-Run these in `kindleos/site`. Each one is explained so you know what it does:
+`tools/merge_chapters.py` merges manga chapters into one PDF or CBZ before you upload them
+(`python3 tools/merge_chapters.py one-piece-1-10.pdf ch*.pdf`). It never changes your originals or overwrites a file.
 
-```bash
-npx vercel login
-```
-Signs the Vercel command-line tool in to your Vercel account (downloads the `vercel` CLI on first use).
+## What was not tested
 
-```bash
-npx vercel link
-```
-Creates a Vercel project for this folder (answer the questions; the defaults are fine).
-
-```bash
-npx vercel blob create-store kindleos-library --access private --yes
-```
-Creates the private file store and connects it to the project. Private means only the site can read the files.
-
-```bash
-npx vercel env add LIBRARY_PASSWORD production
-```
-Asks you for the password. Type it yourself. Use a long passphrase (at least 8 characters is enforced; 16+ is better),
-because anyone who finds the address can try to guess it.
-
-```bash
-npx vercel deploy --prod
-```
-Publishes the site and prints its address.
-
-If the address shows a Vercel login page instead of the site's own password box, turn off
-"Deployment Protection" for production in the project's settings; KOReader cannot pass a Vercel login.
-
-### Add the catalog in KOReader
-
-In KOReader open the top menu, go to the search/OPDS catalog entry (the exact name differs between versions),
-add a catalog with the address `https://YOUR-SITE.vercel.app/opds`, user `kindle` and your password.
-
-### What was not tested
-
-Everything was tested on this PC with the real handlers and a local folder. The real Vercel Blob upload, the Vercel
-deployment and the KOReader catalog screen could not be tested from here, so the first upload on Vercel and the first
-catalog open on the Kindle are the real checks.
+Tested on a computer with the real website code, a local folder and the real Alaa OS plugin in KOReader desktop (including a
+deliberately malicious website). Not tested yet: the real Vercel deployment and Blob upload, HTTPS from the Kindle, the Kindle's
+own Wi-Fi, and download speed there.

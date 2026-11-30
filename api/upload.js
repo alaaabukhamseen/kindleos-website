@@ -1,7 +1,7 @@
 // Browser uploads go straight to Vercel Blob (they cannot pass through a function: 4.5 MB body limit).
 // This route only hands out a short-lived upload token, after checking the password.
 import { handleUpload } from '@vercel/blob/client';
-import { checkAuth, crossSite } from '../lib/auth.js';
+import { checkAuth, authLevel, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname, MAX_BYTES } from '../lib/config.js';
 import { localMode, writeLocal } from '../lib/store.js';
@@ -12,7 +12,7 @@ export async function POST(request) {
 
   // Local testing only: no Blob store on your PC, so write into .data/ instead.
   if (localMode() && url.searchParams.has('dev')) {
-    if (checkAuth(request) !== true) return json({ error: 'Login required' }, 401);
+    if (checkAuth(request) !== true) return json({ error: 'Login required' }, authLevel(request) === 'device' ? 403 : 401);
     const t = parsePathname(url.searchParams.get('path'));
     if (!t) return json({ error: 'Bad path' }, 400);
     try {
@@ -27,7 +27,7 @@ export async function POST(request) {
   const body = await request.json().catch(() => null);
   if (!body) return json({ error: 'Bad request' }, 400);
   if (body.type === 'blob.generate-client-token' && checkAuth(request) !== true) {
-    return json({ error: 'Login required' }, 401);
+    return json({ error: 'Login required' }, authLevel(request) === 'device' ? 403 : 401);
   }
   try {
     const result = await handleUpload({

@@ -1,0 +1,357 @@
+// The website's browser code: tabs, uploads, the wallpaper studio, the settings form, the Kindle status.
+import { upload } from '@vercel/blob/client';
+import { renderPhoto, renderText } from './studio.js';
+import { wallpaperName } from './wallpaper-core.js';
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const boot = JSON.parse($('#boot').textContent);
+const LOCAL = boot.local === true;
+
+/** Build an element: h('div', { class: 'x', onclick: fn }, 'text', childElement) - text is never parsed as HTML. */
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+}
+
+async function api(method, path, body) {
+  const r = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+
+// ---------------------------------------------------------------------------------------------
+// tabs
+// ---------------------------------------------------------------------------------------------
+function showTab(name) {
+  const known = $$('[data-panel]').map((p) => p.dataset.panel);
+  if (!known.includes(name)) name = 'kindle';
+  $$('[data-panel]').forEach((p) => (p.hidden = p.dataset.panel !== name));
+  $$('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+}
+$$('[data-tab]').forEach((b) => b.addEventListener('click', () => { location.hash = b.dataset.tab; }));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+// ---------------------------------------------------------------------------------------------
+// uploads (books, manga, other files, finished wallpapers)
+// ---------------------------------------------------------------------------------------------
+function putLocal(pathname, file, onProgress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', '/api/upload?dev=1&path=' + encodeURIComponent(pathname));
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    x.onload = () => (x.status < 300 ? resolve() : reject(new Error(JSON.parse(x.responseText || '{}').error || 'Upload failed')));
+    x.onerror = () => reject(new Error('Network error'));
+    x.send(file);
+  });
+}
+
+async function uploadFile(shelf, name, file, onProgress) {
+  const pathname = `${shelf}/${name}`;
+  if (LOCAL) return putLocal(pathname, file, onProgress);
+  return upload(pathname, file, {
+    access: 'private',
+    handleUploadUrl: '/api/upload',
+    multipart: file.size > 20 * 1048576,
+    onUploadProgress: (p) => onProgress(Math.round(p.percentage)),
+  });
+}
+
+function progressLine(log, text) {
+  const bar = h('i');
+  const line = h('div', { class: 'prog' }, h('span', {}, text), h('div', { class: 'bar' }, bar));
+  log.append(line);
+  return {
+    set: (p) => { bar.style.width = p + '%'; },
+    done: (t) => { line.firstChild.textContent = t; },
+    fail: (t) => { line.firstChild.textContent = t; line.classList.add('err'); line.querySelector('.bar').remove(); },
+  };
+}
+
+$$('form.uploader').forEach((form) => {
+  const log = $('.log', form);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const files = [...$('input[type=file]', form).files];
+    const shelf = $('select', form).value;
+    if (!files.length) return;
+    const go = $('button[type=submit]', form);
+    go.disabled = true;
+    let failed = 0;
+    for (const f of files) {
+      const ui = progressLine(log, `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`);
+      try {
+        await uploadFile(shelf, f.name, f, ui.set);
+        ui.set(100);
+        ui.done(`${f.name}: done`);
+      } catch (err) {
+        failed++;
+        ui.fail(`${f.name}: ${err.message}`);
+      }
+    }
+    go.disabled = false;
+    if (!failed) location.reload();
+  });
+});
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button.del');
+  if (!b) return;
+  const pathname = b.dataset.path;
+  if (!confirm(`Delete "${pathname.split('/').slice(1).join('/')}" permanently? This cannot be undone.`)) return;
+  b.disabled = true;
+  try {
+    await api('POST', '/api/delete', { pathname });
+    location.reload();
+  } catch (err) {
+    b.disabled = false;
+    alert(err.message);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
+// state shared by the Kindle, Wallpapers and Settings tabs
+// ---------------------------------------------------------------------------------------------
+let state = null; // { schema, config, status, wallpapers, revision, deviceLogin }
+
+function toast(text, bad = false) {
+  const t = h('div', { class: 'toast' + (bad ? ' err' : ''), role: 'status' }, text);
+  document.body.append(t);
+  setTimeout(() => t.remove(), 4000);
+}
+
+async function saveConfig(patch) {
+  const next = { settings: state.config.settings, wallpaper: state.config.wallpaper, ...patch };
+  try {
+    const r = await api('PUT', '/api/config', next);
+    state.config = r.config;
+    state.revision = r.revision;
+    toast('Saved. Your Kindle gets this the next time you press Sync.');
+    renderKindle();
+    return true;
+  } catch (err) {
+    toast(err.message, true);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kindle tab: how to connect + what happened at the last sync
+// ---------------------------------------------------------------------------------------------
+function ago(iso) {
+  const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  if (s < 60) return rtf.format(-s, 'second');
+  if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
+  if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
+  return rtf.format(-Math.round(s / 86400), 'day');
+}
+
+function renderKindle() {
+  const box = $('#kindle-status');
+  if (!box || !state) return;
+  box.replaceChildren();
+  const st = state.status;
+  if (!st) {
+    box.append(h('p', { class: 'muted' }, 'Your Kindle has not synced yet. Follow the three steps above.'));
+  } else {
+    const rows = [
+      ['Last sync', `${ago(st.receivedAt)} (${new Date(st.receivedAt).toLocaleString()})`],
+      ['Result', st.ok ? 'All good' : 'Finished with problems'],
+      ['Received', st.downloaded.length ? `${st.downloaded.length} file(s): ${st.downloaded.slice(0, 6).join(', ')}${st.downloaded.length > 6 ? ' ...' : ''}` : 'Nothing new'],
+    ];
+    if (st.applied.length) rows.push(['Settings applied', st.applied.join(', ')]);
+    if (st.restartNeeded.length) rows.push(['Needs a KOReader restart', st.restartNeeded.join(', ')]);
+    if (st.failed.length) rows.push(['Problems', st.failed.map((f) => `${f.name}: ${f.error}`).join('; ')]);
+    if (st.battery !== undefined) rows.push(['Battery', `${st.battery}%`]);
+    if (st.freeMb !== undefined) rows.push(['Free space', `${(st.freeMb / 1024).toFixed(1)} GB`]);
+    if (st.koreader) rows.push(['KOReader', st.koreader]);
+    box.append(h('dl', {}, rows.map(([k, v]) => [h('dt', {}, k), h('dd', { class: k === 'Problems' ? 'err' : '' }, v)])));
+  }
+  const pending = state.config.updatedAt && (!st || !st.revision || st.revision !== state.revision);
+  box.append(h('p', { class: pending ? 'note' : 'muted' }, pending
+    ? 'You changed settings or wallpapers that the Kindle has not picked up yet.'
+    : 'The Kindle has the latest settings.'));
+}
+
+function renderConnect() {
+  $('#site-url').textContent = location.origin;
+  $('#device-login-note').textContent = state.deviceLogin
+    ? 'A separate Kindle-only password is set, so the Kindle can read but never change anything here.'
+    : 'Tip: set LIBRARY_DEVICE_PASSWORD on the server to give the Kindle its own read-only password. Right now it would use your main password.';
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings tab: one row per setting the Kindle accepts
+// ---------------------------------------------------------------------------------------------
+function renderSettings() {
+  const root = $('#settings-form');
+  root.replaceChildren();
+  const rows = [];
+  for (const group of state.schema.groups) {
+    const defs = state.schema.settings.filter((s) => s.group === group.id);
+    if (!defs.length) continue;
+    root.append(h('h3', {}, group.label));
+    for (const def of defs) {
+      const has = def.key in state.config.settings;
+      const cur = state.config.settings[def.key];
+      const factor = def.factor || 1;
+      let control;
+      if (def.type === 'toggle') {
+        control = h('input', { type: 'checkbox', checked: cur === true });
+      } else if (def.type === 'number') {
+        control = h('input', { type: 'number', min: Math.ceil(def.min / factor), max: Math.floor(def.max / factor), step: 1, value: has ? cur / factor : '' });
+      } else {
+        control = h('select', {}, def.choices.map((c, i) => h('option', { value: i, selected: has && c.value === cur }, c.label)));
+      }
+      const on = h('input', { type: 'checkbox', checked: has, 'aria-label': `Change "${def.label}" on the Kindle`, onchange: () => { control.disabled = !on.checked; row.classList.toggle('off', !on.checked); } });
+      control.disabled = !has;
+      const row = h('div', { class: 'setting' + (has ? '' : ' off') },
+        h('label', { class: 'switch' }, on, h('span', {}, 'Set')),
+        h('div', { class: 'what' },
+          h('strong', {}, def.label),
+          h('div', { class: 'muted' }, def.help, ' ', h('em', {}, `Applies: ${def.apply}.`))),
+        h('div', { class: 'ctl' }, control, def.unit ? h('span', { class: 'muted' }, ' ' + def.unit) : null));
+      rows.push({ def, on, control });
+      root.append(row);
+    }
+  }
+  $('#settings-save').onclick = async () => {
+    const settings = {};
+    for (const { def, on, control } of rows) {
+      if (!on.checked) continue;
+      if (def.type === 'toggle') settings[def.key] = control.checked;
+      else if (def.type === 'number') {
+        if (control.value === '') return toast(`${def.label}: enter a number`, true);
+        settings[def.key] = Math.round(Number(control.value) * (def.factor || 1));
+      } else settings[def.key] = def.choices[Number(control.value)].value;
+    }
+    await saveConfig({ settings });
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Wallpapers tab: studio, what the Kindle shows, the pictures
+// ---------------------------------------------------------------------------------------------
+function renderWallpaperList() {
+  const root = $('#wallpaper-modes');
+  root.replaceChildren();
+  const w = state.config.wallpaper;
+  let single = w.single || state.wallpapers[0] || '';
+  const radios = state.schema.wallpaper_modes.map((m) => h('label', { class: 'radio' },
+    h('input', { type: 'radio', name: 'wpmode', value: m.value, checked: w.mode === m.value, onchange: () => { grid.classList.toggle('picking', m.value === 'single'); } }), m.label));
+  const grid = h('div', { class: 'grid' + (w.mode === 'single' ? ' picking' : '') });
+  if (!state.wallpapers.length) grid.append(h('p', { class: 'muted' }, 'No wallpapers yet. Make one above.'));
+  for (const name of state.wallpapers) {
+    grid.append(h('div', { class: 'card' },
+      h('img', { src: `/api/files/wallpapers/${encodeURIComponent(name)}`, alt: name, loading: 'lazy' }),
+      h('div', { class: 'cap' },
+        h('label', { class: 'pick' }, h('input', { type: 'radio', name: 'wpsingle', value: name, checked: name === single, onchange: () => { single = name; } }), ' Use this one'),
+        h('span', { class: 'fname' }, name),
+        h('button', { type: 'button', class: 'del', 'data-path': `wallpapers/${name}` }, 'Delete'))));
+  }
+  const save = h('button', { type: 'button', class: 'main', onclick: async () => {
+    const mode = $('input[name=wpmode]:checked', root)?.value || 'keep';
+    await saveConfig({ wallpaper: mode === 'single' ? { mode, single } : { mode } });
+  } }, 'Save sleep-screen choice');
+  root.append(h('fieldset', {}, h('legend', {}, 'When your Kindle goes to sleep it shows...'), radios), grid, save);
+}
+
+function setupStudio() {
+  const panel = $('#studio');
+  const preview = $('#studio-preview');
+  const msg = $('#studio-msg');
+  const add = $('#studio-add');
+  const nameInput = $('#studio-name');
+  let mode = 'photo';
+  let image = null;
+  let current = null;
+  let timer = null;
+
+  const val = (id) => $(id, panel);
+  function schedule() { clearTimeout(timer); timer = setTimeout(redraw, 120); }
+
+  function redraw() {
+    msg.textContent = '';
+    let result = null;
+    if (mode === 'photo') {
+      if (!image) { current = null; preview.getContext('2d').clearRect(0, 0, preview.width, preview.height); add.disabled = true; return; }
+      result = renderPhoto(image, {
+        fit: val('#ph-fit').value, bars: val('#ph-bars').value,
+        brightness: Number(val('#ph-bright').value), contrast: Number(val('#ph-contrast').value), dither: val('#ph-dither').checked,
+      });
+    } else {
+      result = renderText({ text: val('#tx-text').value, font: val('#tx-font').value, author: val('#tx-author').value, invert: val('#tx-invert').checked, dither: val('#tx-dither').checked });
+    }
+    if (result.error) { current = null; msg.textContent = result.error; add.disabled = true; return; }
+    current = result.canvas;
+    preview.width = current.width;
+    preview.height = current.height;
+    preview.getContext('2d').drawImage(current, 0, 0);
+    add.disabled = false;
+  }
+
+  $$('[data-studio-mode]', panel).forEach((b) => b.addEventListener('click', () => {
+    mode = b.dataset.studioMode;
+    $$('[data-studio-mode]', panel).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    $$('[data-studio-controls]', panel).forEach((c) => (c.hidden = c.dataset.studioControls !== mode));
+    redraw();
+  }));
+  $$('input, select, textarea', panel).forEach((el) => el.addEventListener('input', schedule));
+  $('#ph-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      image = await createImageBitmap(f);
+      if (!nameInput.value) nameInput.value = f.name.replace(/\.[^.]+$/, '');
+      redraw();
+    } catch {
+      image = null;
+      msg.textContent = 'That file is not a picture this browser can open.';
+    }
+  });
+  add.addEventListener('click', async () => {
+    if (!current) return;
+    const name = wallpaperName(nameInput.value || (mode === 'text' ? val('#tx-text').value.split('\n')[0] : 'wallpaper'));
+    add.disabled = true;
+    const ui = progressLine($('#studio-log'), name);
+    try {
+      const blob = await new Promise((res) => current.toBlob(res, 'image/png'));
+      await uploadFile('wallpapers', name, blob, ui.set);
+      ui.done(`${name}: added`);
+      location.hash = 'wallpapers';
+      location.reload();
+    } catch (err) {
+      ui.fail(`${name}: ${/exists/i.test(err.message) ? 'a wallpaper with this name already exists. Pick another name.' : err.message}`);
+      add.disabled = false;
+    }
+  });
+  redraw();
+}
+
+// ---------------------------------------------------------------------------------------------
+// start
+// ---------------------------------------------------------------------------------------------
+setupStudio();
+api('GET', '/api/config').then((data) => {
+  state = data;
+  renderConnect();
+  renderKindle();
+  renderSettings();
+  renderWallpaperList();
+}).catch((err) => toast(`Could not load settings: ${err.message}`, true));

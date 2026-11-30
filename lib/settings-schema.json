@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "groups": [
+    { "id": "screen", "label": "Screen" },
+    { "id": "power", "label": "Sleep and power" },
+    { "id": "reading", "label": "Reading" },
+    { "id": "language", "label": "Language" },
+    { "id": "alaaos", "label": "Alaa OS" }
+  ],
+  "settings": [
+    {
+      "key": "night_mode", "group": "screen", "type": "toggle", "apply": "now",
+      "label": "Dark mode (white text on black)",
+      "help": "Inverts the whole screen in KOReader."
+    },
+    {
+      "key": "full_refresh_count", "group": "screen", "type": "number", "min": 0, "max": 50, "unit": "page turns", "apply": "now",
+      "label": "Full screen flash every",
+      "help": "How often the screen flashes fully to clear ghosting. 0 means never. KOReader's own default is 6."
+    },
+    {
+      "key": "low_pan_rate", "group": "screen", "type": "toggle", "apply": "now",
+      "label": "Gentler screen updates while scrolling",
+      "help": "Fewer screen updates when you drag a page. Saves battery on e-ink."
+    },
+    {
+      "key": "auto_suspend_timeout_seconds", "group": "power", "type": "number", "min": 60, "max": 86400, "unit": "minutes", "factor": 60, "apply": "restart",
+      "label": "Go to sleep after being idle for",
+      "help": "KOReader puts the Kindle to sleep after this long without a tap. Takes effect after KOReader restarts."
+    },
+    {
+      "key": "copt_font_size", "group": "reading", "type": "choice", "apply": "next book",
+      "label": "Default font size for new books",
+      "help": "Used for books that do not have their own font size yet.",
+      "choices": [
+        { "value": 12, "label": "12" }, { "value": 16, "label": "16" }, { "value": 20, "label": "20" },
+        { "value": 22, "label": "22 (KOReader default)" }, { "value": 24, "label": "24" }, { "value": 26, "label": "26" },
+        { "value": 28, "label": "28" }, { "value": 30, "label": "30" }, { "value": 34, "label": "34" },
+        { "value": 38, "label": "38" }, { "value": 44, "label": "44" }
+      ]
+    },
+    {
+      "key": "language", "group": "language", "type": "choice", "apply": "restart",
+      "label": "KOReader menu language",
+      "help": "The language of KOReader's menus. Takes effect after KOReader restarts.",
+      "choices": [
+        { "value": "C", "label": "English" }, { "value": "ar", "label": "العربية" }, { "value": "fa", "label": "فارسی" },
+        { "value": "ur", "label": "اردو" }, { "value": "fr", "label": "Français" }, { "value": "de", "label": "Deutsch" },
+        { "value": "es", "label": "Español" }, { "value": "tr", "label": "Türkçe" }
+      ]
+    },
+    {
+      "key": "alaaos_open_on_start", "group": "alaaos", "type": "toggle", "apply": "next start",
+      "label": "Open Alaa OS whenever KOReader starts",
+      "help": "Instead of the plain file browser."
+    },
+    {
+      "key": "alaaos_auto_sync", "group": "alaaos", "type": "toggle", "apply": "now",
+      "label": "Sync with this website when Alaa OS opens",
+      "help": "Only when Wi-Fi is already on. It never turns Wi-Fi on by itself."
+    }
+  ],
+  "wallpaper_modes": [
+    { "value": "keep", "label": "Leave the Kindle as it is" },
+    { "value": "random", "label": "A random wallpaper each time it sleeps" },
+    { "value": "order", "label": "Wallpapers one after the other" },
+    { "value": "single", "label": "One wallpaper only" },
+    { "value": "normal", "label": "KOReader's normal sleep screen" }
+  ]
+}

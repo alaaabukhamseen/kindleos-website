@@ -5,7 +5,7 @@ import { list } from '../lib/store.js';
 import { parsePathname, naturalCompare } from '../lib/config.js';
 
 export async function GET(request) {
-  const denied = await guard(request);
+  const denied = await guard(request, 'device');
   if (denied) return denied;
   const base = origin(request);
   const files = (await list())

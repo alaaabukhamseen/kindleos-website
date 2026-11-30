@@ -14,23 +14,24 @@ const routes = [
   [/^\/opds$/, '/api/opds.js'],
   [/^\/opds\/([a-z]+)$/, '/api/opds.js', (m, u) => u.searchParams.set('shelf', m[1])],
   [/^\/api\/files\//, '/api/files/[...path].js'],
-  [/^\/api\/(ui|opds|catalog|delete|upload)$/, null],
+  [/^\/api\/(ui|opds|catalog|delete|upload|config)$/, null],
+  [/^\/api\/sync\/(manifest|report)$/, null, (m) => m],
 ];
 
 export function start(port = Number(process.env.PORT) || 3000) {
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if (url.pathname === '/upload-client.js') {
+      if (url.pathname === '/app.js') {
         res.writeHead(200, { 'Content-Type': 'text/javascript' });
-        return fs.createReadStream(fileURLToPath(new URL('./public/upload-client.js', import.meta.url))).pipe(res);
+        return fs.createReadStream(fileURLToPath(new URL('./public/app.js', import.meta.url))).pipe(res);
       }
       let file;
       for (const [re, target, fix] of routes) {
         const m = url.pathname.match(re);
         if (!m) continue;
         fix?.(m, url);
-        file = target ?? `/api/${m[1]}.js`;
+        file = target ?? (url.pathname.startsWith('/api/sync/') ? `/api/sync/${m[1]}.js` : `/api/${m[1]}.js`);
         break;
       }
       if (!file) { res.writeHead(404); return res.end('Not found'); }

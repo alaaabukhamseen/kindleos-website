@@ -24,7 +24,7 @@ function headers(file, name) {
 }
 
 export async function GET(request) {
-  const denied = await guard(request);
+  const denied = await guard(request, 'device');
   if (denied) return denied;
   const t = target(request);
   if (!t) return new Response('Bad path', { status: 400 });
@@ -35,7 +35,7 @@ export async function GET(request) {
 
 // KOReader sends HEAD first to learn the file name.
 export async function HEAD(request) {
-  const denied = await guard(request);
+  const denied = await guard(request, 'device');
   if (denied) return denied;
   const t = target(request);
   if (!t) return new Response(null, { status: 400 });

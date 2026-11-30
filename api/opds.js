@@ -5,7 +5,7 @@ import { rootFeed, shelfFeed, OPDS_HEADERS } from '../lib/opds.js';
 import { OPDS_SHELVES } from '../lib/config.js';
 
 export async function GET(request) {
-  const denied = await guard(request);
+  const denied = await guard(request, 'device');
   if (denied) return denied;
   const shelf = new URL(request.url).searchParams.get('shelf');
   const files = await list();
