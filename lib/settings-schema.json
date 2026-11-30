@@ -62,7 +62,7 @@
     {
       "key": "alaaos_auto_sync", "group": "alaaos", "type": "toggle", "apply": "now",
       "label": "Sync with this website when Alaa OS opens",
-      "help": "Only when Wi-Fi is already on. It never turns Wi-Fi on by itself."
+      "help": "On by default once the Kindle is connected. Only when Wi-Fi is already on; it never turns Wi-Fi on by itself. Switch it off here if you do not want it."
     }
   ],
   "wallpaper_modes": [
