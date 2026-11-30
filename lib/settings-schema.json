@@ -29,6 +29,11 @@
       "help": "KOReader puts the Kindle to sleep after this long without a tap. Takes effect after KOReader restarts."
     },
     {
+      "key": "screensaver_show_message", "group": "power", "type": "toggle", "apply": "now",
+      "label": "Show the word \"Sleeping\" when the Kindle sleeps",
+      "help": "Turn this off for a clean sleep screen. (When one of your wallpapers is on, the word is always hidden.) The Kindle really is asleep either way: e-ink keeps showing the last picture without using power."
+    },
+    {
       "key": "copt_font_size", "group": "reading", "type": "choice", "apply": "next book",
       "label": "Default font size for new books",
       "help": "Used for books that do not have their own font size yet.",

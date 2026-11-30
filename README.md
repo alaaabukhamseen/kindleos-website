@@ -21,7 +21,7 @@ Also: `/opds` is a catalog you can add in KOReader to browse your books directly
 - **Two passwords.** `LIBRARY_PASSWORD` does everything. `LIBRARY_DEVICE_PASSWORD` (recommended) is the one you type on the
   Kindle: it can only read files, fetch the settings and report its sync, so a lost Kindle cannot upload, delete or change
   anything here.
-- **The Kindle only applies the 8 settings** listed in `lib/settings-schema.json` (the plugin carries an identical copy).
+- **The Kindle only applies the 9 settings** listed in `lib/settings-schema.json` (the plugin carries an identical copy).
   Unknown or out-of-range values are refused, so even a hacked website cannot make the Kindle change anything else.
 - **Nothing is deleted or overwritten on the Kindle.** A file with the same name is left alone. Downloads go to a `.part`
   file first and are renamed only when complete. File names with `/`, `..` or odd characters, unknown shelves and impossible

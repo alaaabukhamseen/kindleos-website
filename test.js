@@ -186,6 +186,7 @@ test('config: admin only, starts empty, rejects bad settings, saves good ones', 
   };
   assert.match(await bad({ settings: { evil_setting: 1 } }, 'unknown key'), /unknown setting/);
   assert.match(await bad({ settings: { night_mode: 'yes' } }, 'wrong type'), /on or off/);
+  assert.match(await bad({ settings: { screensaver_show_message: 'no' } }, 'sleep word wrong type'), /on or off/);
   assert.match(await bad({ settings: { full_refresh_count: 500 } }, 'out of range'), /0 to 50/);
   assert.match(await bad({ settings: { full_refresh_count: 2.5 } }, 'not whole'), /whole number/);
   assert.match(await bad({ settings: { language: 'klingon' } }, 'bad choice'), /allowed choices/);
@@ -202,7 +203,7 @@ test('config: admin only, starts empty, rejects bad settings, saves good ones', 
   assert.equal((await fetch(base + '/api/config', { method: 'PUT', headers: { ...AUTH, 'Content-Type': 'text/plain' }, body: '{}' })).status, 403);
   assert.equal((await putConfig({ settings: {} }, DEVICE)).status, 403);
 
-  const ok = await putConfig({ settings: { night_mode: true, full_refresh_count: 7, copt_font_size: 24, language: 'ar', auto_suspend_timeout_seconds: 1800 } });
+  const ok = await putConfig({ settings: { night_mode: true, full_refresh_count: 7, copt_font_size: 24, language: 'ar', auto_suspend_timeout_seconds: 1800, screensaver_show_message: false } });
   assert.equal(ok.status, 200);
   const saved = await (await fetch(base + '/api/config', { headers: AUTH })).json();
   assert.equal(saved.config.settings.night_mode, true);
