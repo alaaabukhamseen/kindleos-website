@@ -53,6 +53,10 @@ fieldset{border:1px solid var(--line);border-radius:8px;margin:1rem 0}legend{col
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
 .toast{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.6rem 1rem;border-radius:8px;max-width:90vw;z-index:9}
 .toast.err{background:var(--bad);color:#fff}
+.wpcat{border-top:1px solid var(--line);margin-top:1rem;padding-top:.6rem}
+.wpcat .row2{grid-template-columns:1fr auto;align-items:end}
+.wpcat .words{min-height:5rem;font-family:ui-monospace,monospace;font-size:.9rem}
+.wpcat button.del{margin-bottom:.2rem}
 [hidden]{display:none!important}
 `;
 
@@ -87,6 +91,7 @@ export async function GET(request) {
   <button data-tab="wallpapers" role="tab">Wallpapers</button>
   <button data-tab="books" role="tab">Books</button>
   <button data-tab="notes" role="tab">Notes</button>
+  <button data-tab="words" role="tab">Words</button>
   <button data-tab="settings" role="tab">Settings</button>
   <button data-tab="updates" role="tab">Updates</button>
   <button data-tab="files" role="tab">Other files</button>
@@ -170,6 +175,18 @@ export async function GET(request) {
   <p class="muted">The Kindle downloads these when you press Sync. Tip: merge manga chapters into one file first.</p>
   ${shelfList(files, 'books')}
   ${shelfList(files, 'manga')}
+</section>
+
+<section data-panel="words" hidden>
+  <h2>The words the games use</h2>
+  <p class="muted">Hangman and Barra Alsalfa pick their words from here. Change them and press Save: the Kindle
+  downloads the new lists at its next sync, with no new version and no Update. One word per line. The lists
+  work in both languages, so Arabic needs no special handling.</p>
+  <div id="words-editor"><p class="muted">Loading...</p></div>
+  <div class="card">
+    <button type="button" class="main" id="words-save">Save the words</button>
+    <button type="button" id="words-reset">Reset to the built-in words</button>
+  </div>
 </section>
 
 <section data-panel="settings" hidden>

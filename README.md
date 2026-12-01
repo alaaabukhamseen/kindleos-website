@@ -11,6 +11,7 @@ at the last sync. It is the other half of **[alaaos](https://github.com/alaaabuk
 | **Wallpapers** | Make a wallpaper from a photo or from text (Arabic works) with a live preview of the exact Kindle screen, add it, and choose what the Kindle shows when it sleeps: random, in order, one only, or leave it. |
 | **Books** | Upload books and manga (works from a phone too). Rename or delete files. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
 | **Notes** | Write notes that appear on the Kindle (Alaa OS > Notes); notes written on the Kindle appear here. Newest edit wins. The Kindle's password may add and change notes, and nothing else that writes. |
+| **Words** | The word lists Hangman and Barra Alsalfa play with, in English and Arabic. Add, rename or remove categories and words, then Save: the Kindle gets the new lists at its next sync, with no new version and no Update. |
 | **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, Alaa OS options. Settings you leave off stay as they are on the Kindle. |
 | **Updates** | A backup route only: Alaa OS normally updates straight from GitHub (**Update** in Alaa OS on the Kindle). Here you can upload a signed zip and its `.json` if GitHub has nothing. |
 | **Other files** | Apps and other files. Stored here, never sent to the Kindle automatically. |

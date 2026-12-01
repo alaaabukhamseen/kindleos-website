@@ -295,6 +295,87 @@ function renderConnect() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Words tab: the lists Hangman and Barra Alsalfa play with (no new release needed)
+// ---------------------------------------------------------------------------------------------
+let words = null; // { revision, packs, defaults }
+
+const WP_GAMES = [
+  ['hangman', 'Hangman'],
+  ['barra', 'Barra Alsalfa (برا السالفة)'],
+];
+
+function categoryEditor(list, cat, index) {
+  return h('div', { class: 'wpcat' },
+    h('div', { class: 'row2' },
+      h('div', {},
+        h('label', {}, 'Category name'),
+        h('input', { type: 'text', dir: 'auto', maxlength: 40, value: cat.category,
+          oninput: (e) => { cat.category = e.target.value; } })),
+      h('button', { type: 'button', class: 'del', onclick: () => { list.splice(index, 1); renderWords(); } }, 'Remove')),
+    h('label', {}, 'Words, one per line'),
+    h('textarea', { class: 'words', dir: 'auto',
+      oninput: (e) => { cat.words = e.target.value.split('\n'); } }, (cat.words || []).join('\n')));
+}
+
+function renderWords() {
+  const root = $('#words-editor');
+  if (!root || !words) return;
+  root.replaceChildren();
+  root.append(h('p', { class: 'muted' }, 'Saving here does not install anything: the Kindle reads the new words when it syncs next.'));
+  for (const [game, label] of WP_GAMES) {
+    for (const [lang, langLabel] of [['en', 'English'], ['ar', 'العربية']]) {
+      const list = (words.packs[game] ||= {})[lang] ||= [];
+      const card = h('div', { class: 'card' },
+        h('h3', {}, `${label} - ${langLabel}`),
+        h('p', { class: 'muted' }, game === 'hangman'
+          ? 'Each category is a list of words Hangman picks from.'
+          : 'Everyone but the outsider sees the word; the outsider then picks it from these words.'),
+        list.map((cat, i) => categoryEditor(list, cat, i)),
+        h('button', { type: 'button', onclick: () => { list.push({ category: '', words: [] }); renderWords(); } }, '+ Add a category'));
+      root.append(card);
+    }
+  }
+}
+
+function collectPacks() {
+  const out = {};
+  for (const [game, byLang] of Object.entries(words.packs)) {
+    out[game] = {};
+    for (const [lang, list] of Object.entries(byLang)) {
+      out[game][lang] = list
+        .map((c) => ({ category: String(c.category || '').trim(), words: (c.words || []).map((w) => String(w).trim()).filter(Boolean) }))
+        .filter((c) => c.category || c.words.length);
+    }
+  }
+  return out;
+}
+
+function setupWords() {
+  const save = $('#words-save');
+  const reset = $('#words-reset');
+  if (!save || !reset) return;
+  save.addEventListener('click', async () => {
+    save.disabled = true;
+    try {
+      const r = await api('PUT', '/api/wordpacks', { packs: collectPacks() });
+      words.packs = r.packs;
+      words.revision = r.revision;
+      renderWords();
+      toast('Saved. Your Kindle gets the new words at its next sync.');
+    } catch (err) {
+      toast(err.message, true);
+    }
+    save.disabled = false;
+  });
+  reset.addEventListener('click', () => {
+    if (!confirm('Put back the words that came with Alaa OS? Your changes here are lost (the Kindle changes at its next sync).')) return;
+    words.packs = structuredClone(words.defaults);
+    renderWords();
+    toast('The built-in words are shown. Press Save to send them to the Kindle.');
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Settings tab: one row per setting the Kindle accepts
 // ---------------------------------------------------------------------------------------------
 function renderSettings() {
@@ -478,3 +559,6 @@ api('GET', '/api/config').then((data) => {
   renderUpdates();
 }).catch((err) => toast(`Could not load settings: ${err.message}`, true));
 api('GET', '/api/notes').then((r) => { notes = r.notes; renderNotes(); }).catch(() => {});
+setupWords();
+api('GET', '/api/wordpacks').then((r) => { words = r; renderWords(); })
+  .catch((err) => toast(`Could not load the words: ${err.message}`, true));

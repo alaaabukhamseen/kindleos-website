@@ -17,8 +17,8 @@ const routes = [
     try { u.searchParams.set('shelf', decodeURIComponent(m[1])); u.searchParams.set('name', decodeURIComponent(m[2])); } catch { u.searchParams.set('shelf', '%'); }
   }],
   [/^\/api\/file$/, '/api/file.js'],
-  [/^\/api\/(ui|opds|catalog|delete|upload|config|rename|notes)$/, null],
-  [/^\/api\/sync\/(manifest|report)$/, null, (m) => m],
+  [/^\/api\/(ui|opds|catalog|delete|upload|config|rename|notes|wordpacks)$/, null],
+  [/^\/api\/sync\/(manifest|report|ping)$/, null, (m) => m],
   [/^\/api\/update\/(info)$/, null, (m) => m],
 ];
 

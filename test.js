@@ -10,6 +10,7 @@ process.env.LIBRARY_PASSWORD = 'correct-horse-battery';
 process.env.LIBRARY_DEVICE_PASSWORD = 'kindle-read-only-pass';
 process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_fakestoreid_fakesecret'; // only signs tokens, never contacts Vercel
 const { start } = await import('./dev-server.js');
+const { packsRevision } = await import('./lib/wordpacks.js');
 const server = await start(0);
 const base = `http://127.0.0.1:${server.address().port}`;
 const AUTH = { Authorization: 'Basic ' + Buffer.from('kindle:correct-horse-battery').toString('base64') };
@@ -578,6 +579,75 @@ test('notes: a timestamp far in the future cannot lock a note forever', () => {
   const tomb = mergeNotes([], [{ id: 'note-lock2', updated: 4_000_000_000, deleted: true }], now)[0];
   assert.ok(tomb.updated <= now + 24 * 3600);
   assert.equal(mergeNotes([tomb], [], now + 61 * 24 * 3600).length, 0, 'such a deletion is forgotten like any other');
+});
+
+test('word packs: the Kindle can read them, only the website password can change them', async () => {
+  const before = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  assert.equal(typeof before.wordpacks.revision, 'string');
+  assert.ok(before.wordpacks.revision.length >= 8);
+
+  // the Kindle password reads the words and gets the built-in set first
+  const r = await fetch(base + '/api/wordpacks', { headers: DEVICE });
+  assert.equal(r.status, 200);
+  const got = await r.json();
+  assert.deepEqual(got.packs, got.defaults);
+  assert.equal(got.packs.hangman.en[0].category, 'Animals');
+  assert.ok(got.packs.barra.ar[0].words.includes('كبسة'));
+  assert.ok(got.limits.words > 0);
+
+  // a wrong login, or the read-only Kindle password trying to save, is refused
+  assert.equal((await fetch(base + '/api/wordpacks')).status, 401);
+  assert.equal((await fetch(base + '/api/wordpacks', { headers: BAD })).status, 401);
+  const save = (body, headers = AUTH) => fetch(base + '/api/wordpacks', { method: 'PUT', headers: { ...headers, ...JSONH }, body: JSON.stringify(body) });
+  assert.equal((await save({ packs: got.packs }, DEVICE)).status, 403);
+  assert.equal((await save({ packs: got.packs }, { ...AUTH, Origin: 'https://evil.example' })).status, 403, 'cross-site writes are refused');
+
+  // saving changes the words and the manifest fingerprint the Kindle watches
+  const packs = structuredClone(got.packs);
+  packs.hangman.ar[0].words.push('بومة');
+  packs.barra.en[0].category = 'Food & drink';
+  const saved = await save({ packs });
+  assert.equal(saved.status, 200);
+  const after = await saved.json();
+  assert.equal(after.revision, packsRevision(packs));
+  assert.equal(after.packs.hangman.ar[0].words.at(-1), 'بومة');
+  assert.equal((await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json()).wordpacks.revision, after.revision);
+  assert.notEqual(after.revision, before.wordpacks.revision);
+  assert.deepEqual((await (await fetch(base + '/api/wordpacks', { headers: DEVICE })).json()).packs, after.packs);
+});
+
+test('word packs: bad input is refused with a message that says what to fix', async () => {
+  const save = (body) => fetch(base + '/api/wordpacks', { method: 'PUT', headers: { ...AUTH, ...JSONH }, body: JSON.stringify(body) });
+  const bad = async (body, pattern) => {
+    const r = await save(body);
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).error, pattern);
+  };
+  await bad({}, /set of lists/);
+  await bad({ packs: { hangman: { en: [] } } }, /at least one category/);
+  await bad({ packs: { hangman: { en: [{ category: '', words: ['x'] }] } } }, /name/);
+  await bad({ packs: { hangman: { en: [{ category: 'A', words: [] }] } } }, /at least one word/);
+  await bad({ packs: { hangman: { fr: [{ category: 'A', words: ['x'] }] } } }, /unknown language/);
+  await bad({ packs: { poker: { en: [{ category: 'A', words: ['x'] }] } } }, /unknown game/);
+  // too much text at once
+  const huge = { packs: { hangman: { en: [{ category: 'A', words: ['x'.repeat(400000)] }] } } };
+  assert.equal((await save(huge)).status, 413);
+  // nothing saved by the bad requests: the good words from the previous test are still there
+  assert.equal((await (await fetch(base + '/api/wordpacks', { headers: DEVICE })).json()).packs.barra.en[0].category, 'Food & drink');
+});
+
+test('check connection: one small answer, Kindle password enough, and it changes nothing', async () => {
+  assert.equal((await fetch(base + '/api/sync/ping')).status, 401);
+  assert.equal((await fetch(base + '/api/sync/ping', { headers: BAD })).status, 401);
+  const r = await fetch(base + '/api/sync/ping', { headers: DEVICE });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.ok, true);
+  assert.ok(!Number.isNaN(Date.parse(body.time)));
+  const before = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  await fetch(base + '/api/sync/ping', { headers: DEVICE });
+  const after = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  assert.deepEqual(after.files, before.files);
 });
 
 test('security headers: the page forbids framing and inline scripts; files and answers are not sniffed', async () => {

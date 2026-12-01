@@ -4,6 +4,7 @@ import { origin, json } from '../../lib/http.js';
 import { list, readJson } from '../../lib/store.js';
 import { parsePathname, naturalCompare, SYNC_SHELVES } from '../../lib/config.js';
 import { defaultConfig, revisionOf } from '../../lib/settings.js';
+import { currentPacks, packsRevision } from '../../lib/wordpacks.js';
 
 export async function GET(request) {
   const denied = await guard(request, 'device');
@@ -25,6 +26,8 @@ export async function GET(request) {
     generatedAt: new Date().toISOString(),
     settings: config.settings,
     wallpaper: config.wallpaper,
+    // the Kindle downloads /api/wordpacks only when this fingerprint changed
+    wordpacks: { revision: packsRevision(await currentPacks()) },
     files,
   });
 }
