@@ -17,6 +17,18 @@
     {
       "source": "/api/files/:shelf/:name",
       "destination": "/api/file?shelf=:shelf&name=:name"
+    },
+    {
+      "source": "/api/sync/manifest",
+      "destination": "/api/sync?action=manifest"
+    },
+    {
+      "source": "/api/sync/report",
+      "destination": "/api/sync?action=report"
+    },
+    {
+      "source": "/api/sync/ping",
+      "destination": "/api/sync?action=ping"
     }
   ]
 }

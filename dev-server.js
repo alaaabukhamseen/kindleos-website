@@ -18,7 +18,7 @@ const routes = [
   }],
   [/^\/api\/file$/, '/api/file.js'],
   [/^\/api\/(ui|opds|catalog|delete|upload|config|rename|notes|wordpacks)$/, null],
-  [/^\/api\/sync\/(manifest|report|ping)$/, null, (m) => m],
+  [/^\/api\/sync\/(manifest|report|ping)$/, '/api/sync.js', (m, u) => u.searchParams.set('action', m[1])],
   [/^\/api\/update\/(info)$/, null, (m) => m],
 ];
 

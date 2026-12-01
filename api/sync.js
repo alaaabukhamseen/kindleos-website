@@ -1,0 +1,74 @@
+// Everything the Kindle calls during a sync: the manifest, the report, and the tiny ping used by
+// "Check connection". They share one function because Vercel's Hobby plan allows only 12 serverless
+// functions per deployment; vercel.json rewrites /api/sync/manifest, /api/sync/report and
+// /api/sync/ping here with ?action=... so the Kindle still uses the same addresses.
+import { guard, crossSite } from '../lib/auth.js';
+import { origin, json } from '../lib/http.js';
+import { list, readJson, writeJson } from '../lib/store.js';
+import { parsePathname, naturalCompare, SYNC_SHELVES } from '../lib/config.js';
+import { defaultConfig, revisionOf, cleanReport } from '../lib/settings.js';
+import { currentPacks, packsRevision } from '../lib/wordpacks.js';
+
+const actionOf = (request) => new URL(request.url).searchParams.get('action') || 'manifest';
+
+export async function GET(request) {
+  const action = actionOf(request);
+  const denied = await guard(request, 'device');
+  if (denied) return denied;
+
+  if (action === 'ping') {
+    // the smallest possible answer: the website is reachable and the Kindle password is right
+    return json({ ok: true, time: new Date().toISOString() });
+  }
+  if (action !== 'manifest') return json({ error: 'Not found' }, 404);
+
+  // what the Kindle asks for when it syncs: the settings to apply and the list of files to have
+  const config = (await readJson('settings')) || defaultConfig();
+  const base = origin(request);
+  const files = (await list())
+    .map((f) => ({ f, p: parsePathname(f.pathname) }))
+    .filter((x) => x.p && SYNC_SHELVES.includes(x.p.shelf))
+    .sort((a, b) => naturalCompare(a.f.pathname, b.f.pathname))
+    .map(({ f, p }) => ({
+      shelf: p.shelf,
+      name: p.name,
+      size: f.size,
+      url: `${base}/api/files/${p.shelf}/${encodeURIComponent(p.name)}`,
+    }));
+  return json({
+    revision: revisionOf(config),
+    generatedAt: new Date().toISOString(),
+    settings: config.settings,
+    wallpaper: config.wallpaper,
+    // the Kindle downloads /api/wordpacks only when this fingerprint changed
+    wordpacks: { revision: packsRevision(await currentPacks()) },
+    files,
+  });
+}
+
+export async function POST(request) {
+  if (actionOf(request) !== 'report') return json({ error: 'Not found' }, 404);
+  const denied = await guard(request, 'device');
+  if (denied) return denied;
+  if (crossSite(request)) return json({ error: 'Forbidden' }, 403);
+  const text = await request.text();
+  if (text.length > 20000) return json({ error: 'Report too large' }, 413);
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return json({ error: 'Bad request' }, 400);
+  }
+  const report = cleanReport(body);
+  if (!report) return json({ error: 'Bad report' }, 400);
+  const receivedAt = new Date().toISOString();
+  await writeJson('status', { ...report, receivedAt });
+  // a short history for the Activity list: the newest 40 syncs
+  const old = (await readJson('log'))?.entries;
+  const entry = { at: receivedAt, ok: report.ok, downloaded: report.downloaded.length, failed: report.failed.length,
+    applied: report.applied.length, alaaos: report.alaaos, battery: report.battery,
+    problem: report.failed[0] ? `${report.failed[0].name}: ${report.failed[0].error}`.slice(0, 200) : undefined,
+    files: report.downloaded.slice(0, 5) };
+  await writeJson('log', { entries: [entry, ...(Array.isArray(old) ? old : [])].slice(0, 40) });
+  return json({ ok: true });
+}
