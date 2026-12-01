@@ -110,6 +110,10 @@ export async function GET(request) {
   </div>
   <h2>Last sync</h2>
   <div class="card" id="kindle-status"><p class="muted">Loading...</p></div>
+  <h2>What will sync next</h2>
+  <div class="card" id="sync-preview"><p class="muted">Loading...</p></div>
+  <h2>Weather in the status panel</h2>
+  <div class="card" id="weather-card"><p class="muted">Loading...</p></div>
   <h2>Activity</h2>
   <div class="card" id="kindle-log"><p class="muted">Loading...</p></div>
 </section>

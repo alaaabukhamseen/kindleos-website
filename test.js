@@ -628,6 +628,16 @@ test('word packs: bad input is refused with a message that says what to fix', as
   await bad({ packs: { hangman: { en: [{ category: '', words: ['x'] }] } } }, /name/);
   await bad({ packs: { hangman: { en: [{ category: 'A', words: [] }] } } }, /at least one word/);
   await bad({ packs: { hangman: { fr: [{ category: 'A', words: ['x'] }] } } }, /unknown language/);
+  // Hangman words must be winnable: every letter has to exist on the Kindle's keyboard
+  await bad({ packs: { hangman: { en: [{ category: 'A', words: ['Spider-Man'] }] } } }, /cannot be played in Hangman/);
+  await bad({ packs: { hangman: { en: [{ category: 'A', words: ['R2D2'] }] } } }, /cannot be played in Hangman/);
+  await bad({ packs: { hangman: { en: [{ category: 'A', words: ['café'] }] } } }, /cannot be played in Hangman/);
+  await bad({ packs: { hangman: { ar: [{ category: 'A', words: ['cat'] }] } } }, /cannot be played in Hangman/);
+  await bad({ packs: { hangman: { en: [{ category: 'A', words: ['جمل'] }] } } }, /cannot be played in Hangman/);
+  // Barra has no such limit, and good Hangman words (spaces, Arabic marks) pass
+  const { validatePacks } = await import('./lib/wordpacks.js');
+  const fine = validatePacks({ barra: { en: [{ category: 'A', words: ['Spider-Man', 'R2D2'] }] }, hangman: { en: [{ category: 'B', words: ['ice cream'] }], ar: [{ category: 'ج', words: ['أَسَد', 'كرة القدم', 'ـعمر'] }] } });
+  assert.equal(fine.ok, true, JSON.stringify(fine.errors));
   await bad({ packs: { poker: { en: [{ category: 'A', words: ['x'] }] } } }, /unknown game/);
   // too much text at once
   const huge = { packs: { hangman: { en: [{ category: 'A', words: ['x'.repeat(400000)] }] } } };
@@ -669,4 +679,94 @@ test('security headers: the page forbids framing and inline scripts; files and a
   assert.match(file.headers.get('content-security-policy'), /sandbox/);
   const api = await fetch(base + '/api/notes', { headers: DEVICE });
   assert.equal(api.headers.get('x-content-type-options'), 'nosniff');
+});
+
+// ---- checksums, resumable downloads, weather and the sync preview -------------------------------------------
+test('manifest: files carry a SHA-256 that matches the bytes', async () => {
+  const { createHash } = await import('node:crypto');
+  const m = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  const dune = m.files.find((f) => f.name === 'Dune.epub');
+  assert.equal(dune.sha256, createHash('sha256').update('epub-bytes').digest('hex'));
+  const again = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  assert.equal(again.files.find((f) => f.name === 'Dune.epub').sha256, dune.sha256);
+  // a replaced file of another size gets a new fingerprint, never the cached old one
+  put('books/Dune.epub', 'epub-bytes-v2');
+  const changed = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  assert.equal(changed.files.find((f) => f.name === 'Dune.epub').sha256, createHash('sha256').update('epub-bytes-v2').digest('hex'));
+  put('books/Dune.epub', 'epub-bytes');
+});
+
+test('file download: a range gives 206 with the right piece, a bad range is refused', async () => {
+  const url = base + '/api/files/books/Dune.epub'; // "epub-bytes"
+  const part = await fetch(url, { headers: { ...DEVICE, Range: 'bytes=5-' } });
+  assert.equal(part.status, 206);
+  assert.equal(await part.text(), 'bytes');
+  assert.equal(part.headers.get('content-range'), 'bytes 5-9/10');
+  const last = await fetch(url, { headers: { ...DEVICE, Range: 'bytes=-3' } });
+  assert.equal(await last.text(), 'tes');
+  assert.equal((await fetch(url, { headers: { ...DEVICE, Range: 'bytes=50-' } })).status, 416);
+  assert.equal((await fetch(url, { headers: { ...DEVICE, Range: 'bogus' } })).status, 400);
+  const full = await fetch(url, { headers: DEVICE });
+  assert.equal(full.status, 200);
+  assert.equal(await full.text(), 'epub-bytes');
+});
+
+test('weather: place is checked, answers are cached, an old answer survives a failed fetch', async () => {
+  const { cleanPlace, weatherFrom, currentWeather } = await import('./lib/weather.js');
+  assert.equal(cleanPlace({ lat: 91, lon: 0 }), null);
+  assert.equal(cleanPlace('Riyadh'), null);
+  assert.deepEqual(cleanPlace({ lat: 24.7, lon: 46.7, label: 'Riyadh' }), { lat: 24.7, lon: 46.7, label: 'Riyadh' });
+  assert.equal(weatherFrom({ current: { temperature_2m: 500, weather_code: 1 } }), null);
+  assert.deepEqual(weatherFrom({ current: { temperature_2m: 23.6, weather_code: 3, is_day: 1 } }), { temperature: 24, code: 3, is_day: true });
+
+  const place = { lat: 24.7, lon: 46.7, label: 'Riyadh' };
+  let calls = 0;
+  const ok = async () => { calls++; return { ok: true, json: async () => ({ current: { temperature_2m: 30, weather_code: 0, is_day: 1 } }) }; };
+  const down = async () => { calls++; throw new Error('offline'); };
+  const t0 = Date.now() + 10 * 24 * 3600 * 1000; // a clean slate in time, so earlier tests' cache never counts
+  const first = await currentWeather(place, { now: t0, fetchImpl: ok });
+  assert.deepEqual(first, { temperature: 30, code: 0, is_day: true, place: 'Riyadh' });
+  await currentWeather(place, { now: t0 + 60_000, fetchImpl: ok });
+  assert.equal(calls, 1, 'fresh cache is reused');
+  const stale = await currentWeather(place, { now: t0 + 2 * 3600_000, fetchImpl: down });
+  assert.equal(stale.temperature, 30, 'service down: the older value is kept');
+  assert.equal(await currentWeather(place, { now: t0 + 20 * 3600_000, fetchImpl: down }), null, 'too old: nothing is better than wrong');
+  assert.equal(await currentWeather({ lat: 1, lon: 1 }, { now: t0, fetchImpl: down }), null, 'another place never gets this one');
+});
+
+test('weather and preview: the city is saved with the settings and the Kindle is told', async () => {
+  const get = async () => (await fetch(base + '/api/config', { headers: AUTH })).json();
+  const before = await get();
+  assert.equal(before.config.weather, null);
+  const m0 = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
+  assert.deepEqual(m0.weather, { none: true });
+  const bad = await fetch(base + '/api/config', { method: 'PUT', headers: { ...AUTH, ...JSONH }, body: JSON.stringify({ weather: { lat: 500, lon: 0 } }) });
+  assert.equal(bad.status, 400);
+  const saved = await fetch(base + '/api/config', { method: 'PUT', headers: { ...AUTH, ...JSONH }, body: JSON.stringify({ weather: { lat: 24.7, lon: 46.7, label: 'Riyadh' } }) });
+  assert.equal(saved.status, 200);
+  const after = await saved.json();
+  assert.equal(after.config.weather.label, 'Riyadh');
+  assert.ok(after.preview && typeof after.preview.fileCount === 'number');
+  // a later save that does not mention the weather keeps it; null removes it
+  await fetch(base + '/api/config', { method: 'PUT', headers: { ...AUTH, ...JSONH }, body: JSON.stringify({ settings: {} }) });
+  assert.equal((await get()).config.weather.label, 'Riyadh');
+  await fetch(base + '/api/config', { method: 'PUT', headers: { ...AUTH, ...JSONH }, body: JSON.stringify({ weather: null }) });
+  assert.equal((await get()).config.weather, null);
+});
+
+test('sync preview: names what is new since the last report', async () => {
+  const { buildPreview } = await import('./lib/preview.js');
+  const files = [{ name: 'a' }, { name: 'b' }];
+  const first = buildPreview({ files, status: null, revision: 'r1', packs: 'p1' });
+  assert.equal(first.firstSync, true);
+  assert.equal(first.fileCount, 2);
+  const status = { skipped: ['a'], downloaded: [], revision: 'r1', wordpacks: 'p1' };
+  const next = buildPreview({ files, status, revision: 'r2', packs: 'p2' });
+  assert.deepEqual(next.files, ['b']);
+  assert.equal(next.settings, true);
+  assert.equal(next.words, true);
+  const same = buildPreview({ files: [{ name: 'a' }], status, revision: 'r1', packs: 'p1' });
+  assert.equal(same.fileCount, 0);
+  assert.equal(same.settings, false);
+  assert.equal(same.words, false);
 });

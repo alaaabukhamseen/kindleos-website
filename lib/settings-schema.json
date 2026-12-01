@@ -45,6 +45,11 @@
       ]
     },
     {
+      "key": "auto_open_next", "group": "reading", "type": "toggle", "apply": "now",
+      "label": "Open the next chapter when one finishes",
+      "help": "At the end of a book or manga chapter, open the next file in the same folder instead of asking. Files are taken in name order, so number them (ch 1, ch 2, ...). The file browser is switched to name (natural) sorting for this."
+    },
+    {
       "key": "language", "group": "language", "type": "choice", "apply": "restart",
       "label": "KOReader menu language",
       "help": "The language of KOReader's menus. Takes effect after KOReader restarts.",

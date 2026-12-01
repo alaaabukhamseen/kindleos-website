@@ -155,13 +155,15 @@ function toast(text, bad = false) {
 }
 
 async function saveConfig(patch) {
-  const next = { settings: state.config.settings, wallpaper: state.config.wallpaper, ...patch };
+  const next = { settings: state.config.settings, wallpaper: state.config.wallpaper, weather: state.config.weather ?? null, ...patch };
   try {
     const r = await api('PUT', '/api/config', next);
     state.config = r.config;
     state.revision = r.revision;
+    state.preview = r.preview;
     toast('Saved. Your Kindle gets this the next time you press Sync.');
     renderKindle();
+    renderWeather();
     return true;
   } catch (err) {
     toast(err.message, true);
@@ -210,6 +212,80 @@ function renderKindle() {
   box.append(h('p', { class: pending ? 'note' : 'muted' }, pending
     ? 'You changed settings or wallpapers that the Kindle has not picked up yet.'
     : 'The Kindle has the latest settings.'));
+  renderPreview();
+}
+
+/** The "What will sync next" card: the files and changes waiting for the next Sync. */
+function renderPreview() {
+  const box = $('#sync-preview');
+  if (!box || !state) return;
+  const p = state.preview;
+  box.replaceChildren();
+  if (!p) return box.append(h('p', { class: 'muted' }, 'Could not work out what will sync.'));
+  if (p.firstSync) {
+    const what = [`${p.fileCount} file(s)`];
+    if (p.settings) what.push('your settings and sleep screen');
+    box.append(h('p', {}, `The Kindle has not synced yet. Its first sync will bring ${what.join(' and ')}.`));
+    if (p.files.length) box.append(h('ul', {}, p.files.map((n) => h('li', {}, n))));
+    if (p.moreFiles) box.append(h('p', { class: 'muted' }, `...and ${p.moreFiles} more.`));
+    return;
+  }
+  const items = [];
+  if (p.fileCount) items.push(`${p.fileCount} new file(s) to download.`);
+  if (p.settings) items.push('Your settings or sleep screen will be applied.');
+  if (p.words) items.push("The games' word lists will be updated.");
+  if (!items.length) items.push('Nothing new: the Kindle already has everything.');
+  box.append(h('ul', {}, items.map((t) => h('li', {}, t))));
+  if (p.files.length) box.append(h('ul', {}, p.files.map((n) => h('li', { class: 'muted' }, n))));
+  if (p.moreFiles) box.append(h('p', { class: 'muted' }, `...and ${p.moreFiles} more.`));
+  if (p.partialReport) box.append(h('p', { class: 'muted' }, 'Based on the last report, which lists only the first 200 files.'));
+  box.append(h('p', { class: 'muted' }, 'Files are only added, never replaced: a file with the same name already on the Kindle is left alone.'));
+}
+
+/** The weather city: searched here, fetched by the website, read by the Kindle at sync. */
+function renderWeather() {
+  const box = $('#weather-card');
+  if (!box || !state) return;
+  box.replaceChildren();
+  const w = state.config.weather;
+  if (w) {
+    const label = w.label || `${w.lat.toFixed(2)}, ${w.lon.toFixed(2)}`;
+    box.append(h('p', {}, `The status panel shows the weather for ${label}.`));
+    box.append(h('p', { class: 'muted' }, 'The website fetches it; the Kindle reads the saved value at each sync, so it never needs its own weather connection.'));
+    box.append(h('button', { type: 'button', onclick: () => saveConfig({ weather: null }) }, 'Remove weather'));
+  } else {
+    box.append(h('p', { class: 'muted' }, 'Pick a city to show its weather in the Kindle status panel.'));
+  }
+  const input = h('input', { type: 'text', placeholder: 'City, for example Riyadh', dir: 'auto' });
+  const find = h('button', { type: 'button' }, w ? 'Change city' : 'Find city');
+  const results = h('div');
+  find.onclick = async () => {
+    const q = input.value.trim();
+    if (!q) { results.replaceChildren(h('p', { class: 'err' }, 'Type a city name first.')); return; }
+    find.disabled = true;
+    results.replaceChildren(h('p', { class: 'muted' }, 'Searching...'));
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5&language=en&format=json`);
+      if (!r.ok) throw new Error(`search failed (${r.status})`);
+      const j = await r.json();
+      const found = Array.isArray(j.results) ? j.results : [];
+      if (!found.length) {
+        results.replaceChildren(h('p', { class: 'err' }, 'No city found. Try the English name.'));
+        return;
+      }
+      results.replaceChildren(h('ul', {}, found.map((c) => h('li', { class: 'row' },
+        h('span', { class: 'name' }, [c.name, c.admin1, c.country].filter(Boolean).join(', ')),
+        h('button', {
+          type: 'button',
+          onclick: () => saveConfig({ weather: { lat: c.latitude, lon: c.longitude, label: [c.name, c.country].filter(Boolean).join(', ') } }),
+        }, 'Use this')))));
+    } catch (err) {
+      results.replaceChildren(h('p', { class: 'err' }, `Could not search: ${err.message}`));
+    } finally {
+      find.disabled = false;
+    }
+  };
+  box.append(h('div', { class: 'row2' }, input, find), results);
 }
 
 /** The Activity card: the last syncs, newest first. */
@@ -553,6 +629,7 @@ api('GET', '/api/config').then((data) => {
   state = data;
   renderConnect();
   renderKindle();
+  renderWeather();
   renderLog();
   renderSettings();
   renderWallpaperList();

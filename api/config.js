@@ -1,16 +1,29 @@
-// The settings the website sends to the Kindle, and the Kindle's last sync report (admin only).
+// The settings the website sends to the Kindle, the Kindle's last sync report, the weather city, and a preview
+// of what the next sync will bring (admin only).
 import { guard, crossSite, deviceLoginEnabled } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { list, readJson, writeJson } from '../lib/store.js';
-import { parsePathname, naturalCompare } from '../lib/config.js';
+import { parsePathname, naturalCompare, SYNC_SHELVES } from '../lib/config.js';
 import { SCHEMA, defaultConfig, validateSettings, validateWallpaper, revisionOf } from '../lib/settings.js';
+import { currentPacks, packsRevision } from '../lib/wordpacks.js';
+import { buildPreview } from '../lib/preview.js';
+import { cleanPlace } from '../lib/weather.js';
 
-async function wallpaperNames() {
-  return (await list())
-    .map((f) => parsePathname(f.pathname))
-    .filter((p) => p && p.shelf === 'wallpapers')
-    .map((p) => p.name)
-    .sort(naturalCompare);
+async function siteFiles() {
+  const parsed = (await list()).map((f) => ({ ...f, p: parsePathname(f.pathname) })).filter((x) => x.p);
+  return {
+    wallpapers: parsed.filter((x) => x.p.shelf === 'wallpapers').map((x) => x.p.name).sort(naturalCompare),
+    synced: parsed.filter((x) => SYNC_SHELVES.includes(x.p.shelf)).map((x) => ({ name: x.p.name })),
+  };
+}
+
+async function previewOf(config, status, files) {
+  return buildPreview({
+    files,
+    status,
+    revision: revisionOf(config),
+    packs: packsRevision(await currentPacks()),
+  });
 }
 
 export async function GET(request) {
@@ -19,7 +32,17 @@ export async function GET(request) {
   const config = (await readJson('settings')) || defaultConfig();
   const status = await readJson('status');
   const log = (await readJson('log'))?.entries || [];
-  return json({ schema: SCHEMA, config, revision: revisionOf(config), status, log, wallpapers: await wallpaperNames(), deviceLogin: deviceLoginEnabled() });
+  const files = await siteFiles();
+  return json({
+    schema: SCHEMA,
+    config: { ...config, weather: config.weather ?? null },
+    revision: revisionOf(config),
+    status,
+    log,
+    wallpapers: files.wallpapers,
+    deviceLogin: deviceLoginEnabled(),
+    preview: await previewOf(config, status, files.synced),
+  });
 }
 
 export async function PUT(request) {
@@ -34,11 +57,28 @@ export async function PUT(request) {
   } catch {
     return json({ error: 'Bad request' }, 400);
   }
-  const s = validateSettings(body?.settings ?? {});
+  const existing = (await readJson('settings')) || defaultConfig();
+  const files = await siteFiles();
+  const s = validateSettings(body?.settings ?? existing.settings ?? {});
   if (!s.ok) return json({ error: s.errors.join('; ') }, 400);
-  const w = validateWallpaper(body?.wallpaper ?? { mode: 'keep' }, await wallpaperNames());
+  const w = validateWallpaper(body?.wallpaper ?? existing.wallpaper ?? { mode: 'keep' }, files.wallpapers);
   if (!w.ok) return json({ error: w.errors.join('; ') }, 400);
-  const config = { settings: s.value, wallpaper: w.value, updatedAt: new Date().toISOString() };
+  // weather is optional: leave it alone unless the request mentions it; null means "remove it"
+  let weather = existing.weather ?? null;
+  if (body && Object.prototype.hasOwnProperty.call(body, 'weather')) {
+    if (body.weather === null) weather = null;
+    else {
+      weather = cleanPlace(body.weather);
+      if (!weather) return json({ error: 'weather: choose a city from the list' }, 400);
+    }
+  }
+  const config = { settings: s.value, wallpaper: w.value, weather, updatedAt: new Date().toISOString() };
   await writeJson('settings', config);
-  return json({ ok: true, config, revision: revisionOf(config) });
+  const status = await readJson('status');
+  return json({
+    ok: true,
+    config,
+    revision: revisionOf(config),
+    preview: await previewOf(config, status, files.synced),
+  });
 }

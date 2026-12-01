@@ -8,6 +8,8 @@ import { list, readJson, writeJson } from '../lib/store.js';
 import { parsePathname, naturalCompare, SYNC_SHELVES } from '../lib/config.js';
 import { defaultConfig, revisionOf, cleanReport } from '../lib/settings.js';
 import { currentPacks, packsRevision } from '../lib/wordpacks.js';
+import { checksumsFor } from '../lib/checksums.js';
+import { currentWeather } from '../lib/weather.js';
 
 const actionOf = (request) => new URL(request.url).searchParams.get('action') || 'manifest';
 
@@ -25,16 +27,21 @@ export async function GET(request) {
   // what the Kindle asks for when it syncs: the settings to apply and the list of files to have
   const config = (await readJson('settings')) || defaultConfig();
   const base = origin(request);
-  const files = (await list())
+  const synced = (await list())
     .map((f) => ({ f, p: parsePathname(f.pathname) }))
     .filter((x) => x.p && SYNC_SHELVES.includes(x.p.shelf))
-    .sort((a, b) => naturalCompare(a.f.pathname, b.f.pathname))
-    .map(({ f, p }) => ({
-      shelf: p.shelf,
-      name: p.name,
-      size: f.size,
-      url: `${base}/api/files/${p.shelf}/${encodeURIComponent(p.name)}`,
-    }));
+    .sort((a, b) => naturalCompare(a.f.pathname, b.f.pathname));
+  // SHA-256 for files that were already hashed (or can be hashed within this request's budget); omitted otherwise
+  const hashes = await checksumsFor(synced.map(({ f, p }) => ({ pathname: p.pathname, size: f.size })));
+  const files = synced.map(({ f, p }) => ({
+    shelf: p.shelf,
+    name: p.name,
+    size: f.size,
+    ...(hashes[p.pathname] ? { sha256: hashes[p.pathname] } : {}),
+    url: `${base}/api/files/${p.shelf}/${encodeURIComponent(p.name)}`,
+  }));
+  // no city set = tell the Kindle to forget the old value; a fetch failure sends nothing, so the old value stays
+  const weather = config.weather ? await currentWeather(config.weather).catch(() => null) : { none: true };
   return json({
     revision: revisionOf(config),
     generatedAt: new Date().toISOString(),
@@ -42,6 +49,7 @@ export async function GET(request) {
     wallpaper: config.wallpaper,
     // the Kindle downloads /api/wordpacks only when this fingerprint changed
     wordpacks: { revision: packsRevision(await currentPacks()) },
+    weather: weather || undefined,
     files,
   });
 }
