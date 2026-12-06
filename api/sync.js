@@ -74,7 +74,7 @@ export async function POST(request) {
   // a short history for the Activity list: the newest 40 syncs
   const old = (await readJson('log'))?.entries;
   const entry = { at: receivedAt, ok: report.ok, downloaded: report.downloaded.length, failed: report.failed.length,
-    applied: report.applied.length, alaaos: report.alaaos, battery: report.battery,
+    applied: report.applied.length, kindleos: report.kindleos, battery: report.battery,
     problem: report.failed[0] ? `${report.failed[0].name}: ${report.failed[0].error}`.slice(0, 200) : undefined,
     files: report.downloaded.slice(0, 5) };
   await writeJson('log', { entries: [entry, ...(Array.isArray(old) ? old : [])].slice(0, 40) });

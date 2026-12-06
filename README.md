@@ -1,19 +1,19 @@
-# Alaa OS control website
+# KindleOS Website
 
 A private website that controls your Kindle. Send wallpapers and books, change Kindle settings, and see what happened
-at the last sync. It is the other half of **[alaaos](https://github.com/alaaabukhamseen/alaaos)**, the Kindle side
-(a KOReader plugin). The Kindle cannot be reached from the internet, so it **pulls**: in Alaa OS you tap
+at the last sync. It is the other half of **[kindleos](https://github.com/alaaabukhamseen/kindleos)**, the Kindle side
+(a KOReader plugin). The Kindle cannot be reached from the internet, so it **pulls**: in KindleOS you tap
 **Sync with my website** and the Kindle downloads what is new and applies your settings.
 
 | Tab | What you do there |
 |---|---|
 | **Kindle** | How to connect, what happened at the last sync (files received, settings applied, problems, battery, free space) and an Activity list of the last syncs. |
 | **Wallpapers** | Make a wallpaper from a photo or from text (Arabic works) with a live preview of the exact Kindle screen, add it, and choose what the Kindle shows when it sleeps: random, in order, one only, or leave it. |
-| **Books** | Upload books and manga (works from a phone too). Rename or delete files. They land in `Alaa Library/Books` and `Alaa Library/Manga` on the Kindle. |
-| **Notes** | Write notes that appear on the Kindle (Alaa OS > Notes); notes written on the Kindle appear here. Newest edit wins. The Kindle's password may add and change notes, and nothing else that writes. |
+| **Books** | Upload books and manga (works from a phone too). Rename or delete files. They land in `KindleOS Library/Books` and `KindleOS Library/Manga` on the Kindle. |
+| **Notes** | Write notes that appear on the Kindle (KindleOS > Notes); notes written on the Kindle appear here. Newest edit wins. The Kindle's password may add and change notes, and nothing else that writes. |
 | **Words** | The word lists Hangman and Barra Alsalfa play with, in English and Arabic. Add, rename or remove categories and words, then Save: the Kindle gets the new lists at its next sync, with no new version and no Update. |
-| **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, Alaa OS options. Settings you leave off stay as they are on the Kindle. |
-| **Updates** | A backup route only: Alaa OS normally updates straight from GitHub (**Update** in Alaa OS on the Kindle). Here you can upload a signed zip and its `.json` if GitHub has nothing. |
+| **Settings** | Switch on **Set** next to a setting to send it: dark mode, how often the screen flashes, sleep timer, default font size, menu language, KindleOS options. Settings you leave off stay as they are on the Kindle. |
+| **Updates** | A backup route only: KindleOS normally updates straight from GitHub (**Update** in KindleOS on the Kindle). Here you can upload a signed zip and its `.json` if GitHub has nothing. |
 | **Other files** | Apps and other files. Stored here, never sent to the Kindle automatically. |
 
 Also: `/opds` is a catalog you can add in KOReader to browse your books directly (optional), `/api/catalog` is a JSON list.
@@ -28,7 +28,7 @@ Also: `/opds` is a catalog you can add in KOReader to browse your books directly
 - **Nothing is deleted or overwritten on the Kindle.** A file with the same name is left alone. Downloads go to a `.part`
   file first and are renamed only when complete. File names with `/`, `..` or odd characters, unknown shelves and impossible
   sizes are refused.
-- Apps are never installed automatically. Alaa OS updates are never pushed either: they install only when you press **Update** on the
+- Apps are never installed automatically. KindleOS updates are never pushed either: they install only when you press **Update** on the
   Kindle, and only if they are signed with a secret key that this website never has (so a hacked website cannot send the Kindle code).
 - Settings are applied only when you changed them here since the last sync, so a change you make on the Kindle is not undone
   every time you sync.
@@ -53,7 +53,7 @@ If the address shows a Vercel login page instead of the site's own password box,
 **Settings > Deployment Protection**; the Kindle cannot pass a Vercel login.
 
 Command-line alternative (from a clone of this repo): `npx vercel login`, `npx vercel link`,
-`npx vercel blob create-store alaaos-files --access private --yes`, `npx vercel env add LIBRARY_PASSWORD production`,
+`npx vercel blob create-store kindleos-files --access private --yes`, `npx vercel env add LIBRARY_PASSWORD production`,
 `npx vercel env add LIBRARY_DEVICE_PASSWORD production`, `npx vercel deploy --prod`.
 
 Good to know: Vercel Hobby (free) includes 1 GB of Blob storage and 10 GB of transfer per month (checked on Vercel's pricing page,
@@ -61,10 +61,10 @@ Nov 2026), so a large manga collection fills it quickly. One file must stay unde
 
 ## Connect the Kindle (once)
 
-1. Install Alaa OS on the Kindle (see the **alaaos** repository).
-2. On the Kindle: **Alaa OS > Sync with my website > Set up**. Type the website address (for example `my-site.vercel.app`) and the
+1. Install KindleOS on the Kindle (see the **kindleos** repository).
+2. On the Kindle: **KindleOS > Sync with my website > Set up**. Type the website address (for example `my-site.vercel.app`) and the
    **Kindle password**.
-3. Tap **Sync now**. From then on, after you add things here, tap **Sync now** (or switch on "Sync with this website when Alaa OS
+3. Tap **Sync now**. From then on, after you add things here, tap **Sync now** (or switch on "Sync with this website when KindleOS
    opens" in the Settings tab).
 
 ## Run it on your computer
@@ -85,6 +85,6 @@ Local mode keeps files in `.data/` (git ignores it) and never touches Vercel. Th
 
 ## What was not tested
 
-Tested on a computer with the real website code, a local folder and the real Alaa OS plugin in KOReader desktop (including a
+Tested on a computer with the real website code, a local folder and the real KindleOS plugin in KOReader desktop (including a
 deliberately malicious website). Not tested yet: the real Vercel deployment and Blob upload, HTTPS from the Kindle, the Kindle's
 own Wi-Fi, and download speed there.

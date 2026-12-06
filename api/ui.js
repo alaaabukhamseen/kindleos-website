@@ -102,7 +102,7 @@ export async function GET(request) {
   <h2>Connect your Kindle (once)</h2>
   <div class="card">
     <ol>
-      <li>On the Kindle open the book <b>Alaa OS</b>, tap <b>Sync with my website</b>, then <b>Set up</b>.</li>
+      <li>On the Kindle open the book <b>KindleOS</b>, tap <b>Sync with my website</b>, then <b>Set up</b>.</li>
       <li>Website address: <code id="site-url"></code><br>Password: your <b>Kindle password</b> (the user name is always <code>kindle</code>).</li>
       <li>Tap <b>Sync now</b>. From then on, whenever you add wallpapers or books here, tap <b>Sync now</b> on the Kindle.</li>
     </ol>
@@ -120,7 +120,7 @@ export async function GET(request) {
 
 <section data-panel="notes" hidden>
   <h2>Notes</h2>
-  <p class="muted">Notes you write here appear on the Kindle (Alaa OS > Notes) the next time it syncs, and notes you write on the Kindle appear here.
+  <p class="muted">Notes you write here appear on the Kindle (KindleOS > Notes) the next time it syncs, and notes you write on the Kindle appear here.
   Whichever side was edited last wins. Keep secrets out of notes: the Kindle stores them as plain text.</p>
   <form class="card" id="note-form">
     <label for="note-title">Title</label><input id="note-title" type="text" maxlength="120" dir="auto">
@@ -200,15 +200,15 @@ export async function GET(request) {
 </section>
 
 <section data-panel="updates" hidden>
-  <h2>Alaa OS updates</h2>
-  <p class="muted"><b>You normally do not need this tab.</b> Alaa OS updates straight from GitHub: on the Kindle tap <b>Update</b>, then <b>Check for an update</b>. This tab is only a backup route for when GitHub has nothing. Updates are never sent to the Kindle by themselves, and only install if they are signed with your secret key (the Kindle checks this; this website never has the key).</p>
+  <h2>KindleOS updates</h2>
+  <p class="muted"><b>You normally do not need this tab.</b> KindleOS updates straight from GitHub: on the Kindle tap <b>Update</b>, then <b>Check for an update</b>. This tab is only a backup route for when GitHub has nothing. Updates are never sent to the Kindle by themselves, and only install if they are signed with your secret key (the Kindle checks this; this website never has the key).</p>
   <div class="card" id="update-status"><p class="muted">Loading...</p></div>
   <h2>Backup: publish a version here</h2>
   <div class="card">
     <ol>
-      <li>On your computer, in the <b>alaaos</b> folder: <code>./make_release.sh</code> then <code>python3 tools/sign_update.py sign dist/alaaos-X.Y.Z.zip</code></li>
-      <li>Upload the two files below: <code>alaaos-X.Y.Z.zip</code> and <code>alaaos-X.Y.Z.json</code></li>
-      <li>On the Kindle open Alaa OS and press <b>Update</b>.</li>
+      <li>On your computer, in the <b>kindleos</b> folder: <code>./make_release.sh</code> then <code>python3 tools/sign_update.py sign dist/kindleos-X.Y.Z.zip</code></li>
+      <li>Upload the two files below: <code>kindleos-X.Y.Z.zip</code> and <code>kindleos-X.Y.Z.json</code></li>
+      <li>On the Kindle open KindleOS and press <b>Update</b>.</li>
     </ol>
   </div>
   ${uploader(['updates'])}

@@ -202,9 +202,9 @@ function renderKindle() {
     if (st.battery !== undefined) rows.push(['Battery', `${st.battery}%`]);
     if (st.freeMb !== undefined) rows.push(['Free space', `${(st.freeMb / 1024).toFixed(1)} GB`]);
     if (st.koreader) rows.push(['KOReader', st.koreader]);
-    if (st.alaaos) {
-      const newer = update && update.version && parseVersion(st.alaaos) && compareVersions(update.version, st.alaaos) > 0;
-      rows.push(['Alaa OS', newer ? `${st.alaaos} (version ${update.version} is ready: press Update in Alaa OS on the Kindle)` : st.alaaos]);
+    if (st.kindleos) {
+      const newer = update && update.version && parseVersion(st.kindleos) && compareVersions(update.version, st.kindleos) > 0;
+      rows.push(['KindleOS', newer ? `${st.kindleos} (version ${update.version} is ready: press Update in KindleOS on the Kindle)` : st.kindleos]);
     }
     box.append(h('dl', {}, rows.map(([k, v]) => [h('dt', {}, k), h('dd', { class: k === 'Problems' ? 'err' : '' }, v)])));
   }
@@ -297,7 +297,7 @@ function renderLog() {
   if (!log.length) return box.append(h('p', { class: 'muted' }, 'Nothing yet. Every time the Kindle syncs, it shows up here.'));
   box.append(h('ul', {}, log.slice(0, 15).map((e) => h('li', { class: 'row' },
     h('span', { class: 'name' }, `${e.ok ? 'OK' : 'Problem'}: ${e.downloaded} new file(s)${e.applied ? `, ${e.applied} setting(s)` : ''}${e.problem ? ` - ${e.problem}` : ''}`),
-    h('span', { class: 'meta' }, `${ago(e.at)}${e.alaaos ? ` - Alaa OS ${e.alaaos}` : ''}`)))));
+    h('span', { class: 'meta' }, `${ago(e.at)}${e.kindleos ? ` - KindleOS ${e.kindleos}` : ''}`)))));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -444,7 +444,7 @@ function setupWords() {
     save.disabled = false;
   });
   reset.addEventListener('click', () => {
-    if (!confirm('Put back the words that came with Alaa OS? Your changes here are lost (the Kindle changes at its next sync).')) return;
+    if (!confirm('Put back the words that came with KindleOS? Your changes here are lost (the Kindle changes at its next sync).')) return;
     words.packs = structuredClone(words.defaults);
     renderWords();
     toast('The built-in words are shown. Press Save to send them to the Kindle.');
@@ -610,13 +610,13 @@ function renderUpdates() {
     box.append(h('p', {}, 'No update is ready. Follow the steps below to publish one.'));
   } else {
     box.append(h('dl', {},
-      h('dt', {}, 'Ready for the Kindle'), h('dd', {}, `Alaa OS ${update.version}`),
+      h('dt', {}, 'Ready for the Kindle'), h('dd', {}, `KindleOS ${update.version}`),
       h('dt', {}, 'Size'), h('dd', {}, `${(update.size / 1024).toFixed(0)} KB`),
       update.notes ? [h('dt', {}, 'What is new'), h('dd', {}, update.notes)] : null));
     box.append(h('p', { class: 'muted' }, 'It installs only when you press Update on the Kindle.'));
   }
   if (update?.ignored?.length) box.append(h('p', { class: 'err' }, `Ignored: ${update.ignored.join('; ')}`));
-  const installed = state?.status?.alaaos;
+  const installed = state?.status?.kindleos;
   if (installed) box.append(h('p', { class: 'muted' }, `Version on your Kindle (at the last sync): ${installed}`));
 }
 

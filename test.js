@@ -315,13 +315,13 @@ test('deleting the wallpaper the Kindle is set to show switches the choice back 
 });
 
 // ---------------------------------------------------------------------------------------------
-// Alaa OS updates: the website only stores and lists them
+// KindleOS updates: the website only stores and lists them
 // ---------------------------------------------------------------------------------------------
 const HEX = (c) => c.repeat(64);
-const upd = (version, over = {}) => ({ version, file: `alaaos-${version}.zip`, sha256: HEX('a'), size: 5, mac: HEX('b'), notes: `notes ${version}`, ...over });
+const upd = (version, over = {}) => ({ version, file: `kindleos-${version}.zip`, sha256: HEX('a'), size: 5, mac: HEX('b'), notes: `notes ${version}`, ...over });
 const putUpdate = (version, over, zipBytes = 'zip-5') => {
-  put(`updates/alaaos-${version}.json`, JSON.stringify(upd(version, over)));
-  if (zipBytes !== null) put(`updates/alaaos-${version}.zip`, zipBytes);
+  put(`updates/kindleos-${version}.json`, JSON.stringify(upd(version, over)));
+  if (zipBytes !== null) put(`updates/kindleos-${version}.zip`, zipBytes);
 };
 const clearUpdates = () => fs.rmSync(path.join(data, 'updates'), { recursive: true, force: true });
 const info = async (headers = DEVICE) => (await fetch(base + '/api/update/info', { headers })).json();
@@ -344,7 +344,7 @@ test('update info: picks the highest version by number (0.10.0 beats 0.9.9) and 
   putUpdate('0.9.9'); putUpdate('0.10.0'); putUpdate('0.2.1');
   const r = await info();
   assert.equal(r.version, '0.10.0');
-  assert.equal(r.file, 'alaaos-0.10.0.zip');
+  assert.equal(r.file, 'kindleos-0.10.0.zip');
   assert.equal(r.sha256, HEX('a'));
   assert.equal(r.mac, HEX('b'));
   assert.equal(r.size, 5);
@@ -357,19 +357,19 @@ test('update info: skips broken uploads and falls back to the next good one', as
   putUpdate('1.0.0');                                  // good
   putUpdate('2.0.0', {}, null);                        // json without its zip
   putUpdate('3.0.0', { size: 999 });                   // zip has a different size than the json says
-  put('updates/alaaos-4.0.0.json', 'this is not json');
-  put('updates/alaaos-4.0.0.zip', 'zip-5');
+  put('updates/kindleos-4.0.0.json', 'this is not json');
+  put('updates/kindleos-4.0.0.zip', 'zip-5');
   putUpdate('5.0.0', { sha256: 'xyz' });               // bad hash text
   putUpdate('6.0.0', { mac: HEX('b').slice(1) });      // bad signature text
   putUpdate('7.0.0', { version: '7.0.1' });            // json says another version than its file name
   putUpdate('8.0.0', { file: '../evil.zip' });         // wrong file name
   putUpdate('9.0.0', { size: 6 * 1024 * 1024 });       // too big for the Kindle
-  put('updates/alaaos-10.0.0.json', '[]');
+  put('updates/kindleos-10.0.0.json', '[]');
   put('updates/random.json', '{}');
   const r = await info();
   assert.equal(r.version, '1.0.0');
   assert.equal(r.ignored.length, 9, r.ignored.join(' | '));
-  assert.ok(r.ignored.every((m) => /alaaos-\d+\.\d+\.\d+\.json/.test(m)), 'each ignored upload is named');
+  assert.ok(r.ignored.every((m) => /kindleos-\d+\.\d+\.\d+\.json/.test(m)), 'each ignored upload is named');
 });
 
 test('update info: only invalid uploads means no update', async () => {
@@ -383,9 +383,9 @@ test('update info: only invalid uploads means no update', async () => {
 test('updates shelf: admin uploads, the Kindle password can only download', async () => {
   clearUpdates();
   putUpdate('3.1.4', {}, 'ZIP-BYTES-5');
-  assert.equal(await (await fetch(base + '/api/files/updates/alaaos-3.1.4.zip', { headers: DEVICE })).text(), 'ZIP-BYTES-5');
+  assert.equal(await (await fetch(base + '/api/files/updates/kindleos-3.1.4.zip', { headers: DEVICE })).text(), 'ZIP-BYTES-5');
   assert.equal((await fetch(base + '/api/upload?dev=1&path=updates%2Fevil.zip', { method: 'POST', headers: DEVICE, body: 'x' })).status, 403);
-  assert.equal((await fetch(base + '/api/upload?dev=1&path=updates%2Falaaos-9.9.9.zip', { method: 'POST', headers: AUTH, body: 'x' })).status, 200);
+  assert.equal((await fetch(base + '/api/upload?dev=1&path=updates%2Fkindleos-9.9.9.zip', { method: 'POST', headers: AUTH, body: 'x' })).status, 200);
   // the Kindle never gets updates through the normal sync
   const m = await (await fetch(base + '/api/sync/manifest', { headers: DEVICE })).json();
   assert.ok(!m.files.some((f) => f.shelf === 'updates'), 'updates are not part of the normal sync');
@@ -394,12 +394,12 @@ test('updates shelf: admin uploads, the Kindle password can only download', asyn
   clearUpdates();
 });
 
-test('report: the Alaa OS version is kept only when it looks like a version', async () => {
+test('report: the KindleOS version is kept only when it looks like a version', async () => {
   const post = (body) => fetch(base + '/api/sync/report', { method: 'POST', headers: { ...DEVICE, ...JSONH }, body: JSON.stringify(body) });
-  assert.equal((await post({ ok: true, alaaos: '0.2.0' })).status, 200);
-  assert.equal((await (await fetch(base + '/api/config', { headers: AUTH })).json()).status.alaaos, '0.2.0');
-  assert.equal((await post({ ok: true, alaaos: '<script>' })).status, 200);
-  assert.equal((await (await fetch(base + '/api/config', { headers: AUTH })).json()).status.alaaos, undefined);
+  assert.equal((await post({ ok: true, kindleos: '0.2.0' })).status, 200);
+  assert.equal((await (await fetch(base + '/api/config', { headers: AUTH })).json()).status.kindleos, '0.2.0');
+  assert.equal((await post({ ok: true, kindleos: '<script>' })).status, 200);
+  assert.equal((await (await fetch(base + '/api/config', { headers: AUTH })).json()).status.kindleos, undefined);
 });
 
 test('page has the Updates tab', async () => {
@@ -560,14 +560,14 @@ test('activity log: every report is added, newest first, capped at 40', async ()
   const JSONHDR = { 'Content-Type': 'application/json' };
   for (let i = 0; i < 43; i++) {
     const r = await fetch(base + '/api/sync/report', { method: 'POST', headers: { ...DEVICE, ...JSONHDR },
-      body: JSON.stringify({ ok: i % 2 === 0, downloaded: i === 42 ? ['last.epub'] : [], failed: i === 41 ? [{ name: 'x.epub', error: 'disk full' }] : [], alaaos: '0.4.0' }) });
+      body: JSON.stringify({ ok: i % 2 === 0, downloaded: i === 42 ? ['last.epub'] : [], failed: i === 41 ? [{ name: 'x.epub', error: 'disk full' }] : [], kindleos: '0.4.0' }) });
     assert.equal(r.status, 200);
   }
   const cfg = await (await fetch(base + '/api/config', { headers: AUTH })).json();
   assert.equal(cfg.log.length, 40);
   assert.equal(cfg.log[0].downloaded, 1, 'newest first');
   assert.equal(cfg.log[1].problem, 'x.epub: disk full');
-  assert.equal(cfg.log[0].alaaos, '0.4.0');
+  assert.equal(cfg.log[0].kindleos, '0.4.0');
 });
 
 test('notes: a timestamp far in the future cannot lock a note forever', () => {

@@ -5,7 +5,7 @@
     { "id": "power", "label": "Sleep and power" },
     { "id": "reading", "label": "Reading" },
     { "id": "language", "label": "Language" },
-    { "id": "alaaos", "label": "Alaa OS" }
+    { "id": "kindleos", "label": "KindleOS" }
   ],
   "settings": [
     {
@@ -60,13 +60,13 @@
       ]
     },
     {
-      "key": "alaaos_open_on_start", "group": "alaaos", "type": "toggle", "apply": "next start",
-      "label": "Open Alaa OS whenever KOReader starts",
+      "key": "kindleos_open_on_start", "group": "kindleos", "type": "toggle", "apply": "next start",
+      "label": "Open KindleOS whenever KOReader starts",
       "help": "Instead of the plain file browser."
     },
     {
-      "key": "alaaos_auto_sync", "group": "alaaos", "type": "toggle", "apply": "now",
-      "label": "Sync with this website when Alaa OS opens",
+      "key": "kindleos_auto_sync", "group": "kindleos", "type": "toggle", "apply": "now",
+      "label": "Sync with this website when KindleOS opens",
       "help": "On by default once the Kindle is connected. Only when Wi-Fi is already on; it never turns Wi-Fi on by itself. Switch it off here if you do not want it."
     }
   ],

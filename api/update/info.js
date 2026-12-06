@@ -1,4 +1,4 @@
-// The newest Alaa OS update that is ready (both files uploaded, description valid, zip present with the right size).
+// The newest KindleOS update that is ready (both files uploaded, description valid, zip present with the right size).
 // Only the Kindle's button asks for this; nothing is ever pushed to the Kindle.
 import { guard } from '../../lib/auth.js';
 import { json } from '../../lib/http.js';
