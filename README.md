@@ -88,3 +88,12 @@ Local mode keeps files in `.data/` (git ignores it) and never touches Vercel. Th
 Tested on a computer with the real website code, a local folder and the real KindleOS plugin in KOReader desktop (including a
 deliberately malicious website). Not tested yet: the real Vercel deployment and Blob upload, HTTPS from the Kindle, the Kindle's
 own Wi-Fi, and download speed there.
+
+## Suggest or add something
+
+You are welcome to suggest ideas, report bugs and send code. I decide what goes in: every suggestion and pull request gets a yes or a
+no. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the rules, then open an [issue](https://github.com/alaaabukhamseen/kindleos-website/issues/new/choose).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
