@@ -45,6 +45,10 @@
     {
       "source": "/api/unlink",
       "destination": "/api/sync?action=unlink"
+    },
+    {
+      "source": "/api/device",
+      "destination": "/api/sync?action=device-name"
     }
   ]
 }

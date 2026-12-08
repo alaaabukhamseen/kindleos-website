@@ -20,6 +20,7 @@ const routes = [
   [/^\/api\/(ui|opds|catalog|delete|upload|config|rename|notes|wordpacks)$/, null],
   [/^\/api\/sync\/(manifest|report|ping)$/, '/api/sync.js', (m, u) => u.searchParams.set('action', m[1])],
   [/^\/api\/pair\/(start|claim|poll)$/, '/api/sync.js', (m, u) => u.searchParams.set('action', 'pair-' + m[1])],
+  [/^\/api\/device$/, '/api/sync.js', (m, u) => u.searchParams.set('action', 'device-name')],
   [/^\/api\/unlink$/, '/api/sync.js', (m, u) => u.searchParams.set('action', 'unlink')],
   [/^\/api\/update\/(info)$/, null, (m) => m],
 ];

@@ -6,8 +6,8 @@ import { scoped } from '../lib/scope.js';
 import { guard, crossSite } from '../lib/auth.js';
 import { origin, json } from '../lib/http.js';
 import { list, readJson, writeJson, remove } from '../lib/store.js';
-import { openMode, LIMITS } from '../lib/space.js';
-import { pairStart, pairClaim, pairPoll, unlink } from '../lib/pairing.js';
+import { openMode, LIMITS, current, devicesOf } from '../lib/space.js';
+import { pairStart, pairClaim, pairPoll, unlink, nameDevice } from '../lib/pairing.js';
 import { sweepPending } from '../lib/sweep.js';
 import { parsePathname, naturalCompare, SYNC_SHELVES } from '../lib/config.js';
 import { defaultConfig, revisionOf, cleanReport } from '../lib/settings.js';
@@ -62,21 +62,22 @@ async function GET_handler(request) {
 async function POST_handler(request) {
   const action = actionOf(request);
   // pairing (open mode only): the Kindle asks for a code and waits; the website claims it
-  if (action === 'pair-start' || action === 'pair-claim' || action === 'pair-poll' || action === 'unlink') {
+  if (action === 'pair-start' || action === 'pair-claim' || action === 'pair-poll' || action === 'unlink' || action === 'device-name') {
     if (!openMode()) return json({ error: 'Not found' }, 404);
     if (action === 'pair-start') return pairStart(request);
     if (action === 'pair-poll') return pairPoll(request);
     if (crossSite(request)) return json({ error: 'Forbidden' }, 403);
     if (action === 'pair-claim') return pairClaim(request);
     const denied = await guard(request);
-    return denied || unlink();
+    if (denied) return denied;
+    return action === 'device-name' ? nameDevice(request) : unlink(request);
   }
   if (action !== 'report') return json({ error: 'Not found' }, 404);
   const denied = await guard(request, 'device');
   if (denied) return denied;
   if (crossSite(request)) return json({ error: 'Forbidden' }, 403);
   const text = await request.text();
-  if (text.length > 20000) return json({ error: 'Report too large' }, 413);
+  if (text.length > 70000) return json({ error: 'Report too large' }, 413);
   let body;
   try {
     body = JSON.parse(text);
@@ -94,15 +95,34 @@ async function POST_handler(request) {
     problem: report.failed[0] ? `${report.failed[0].name}: ${report.failed[0].error}`.slice(0, 200) : undefined,
     files: report.downloaded.slice(0, 5) };
   await writeJson('log', { entries: [entry, ...(Array.isArray(old) ? old : [])].slice(0, 40) });
+  if (openMode() && current().device) {
+    // each linked Kindle's own last report, for the list on the Kindle tab
+    const all = (await readJson('device-status')) || {};
+    all[current().device] = { at: receivedAt, ok: report.ok, battery: report.battery, kindleos: report.kindleos, device: report.device };
+    const linked = new Set(devicesOf(await readJson('kindle-link')).map((d) => d.hash));
+    for (const k of Object.keys(all)) if (!linked.has(k)) delete all[k];
+    await writeJson('device-status', all);
+  }
   if (openMode() && report.received.length) {
-    // the Kindle has these now: the open site keeps no copy (it only remembers the wallpaper names, for the choices)
+    // The website keeps a file until EVERY linked Kindle has it, then deletes its copy. It only remembers wallpaper names.
+    const who = current().device;
+    const linked = devicesOf(await readJson('kindle-link')).map((d) => d.hash);
+    const delivered = (await readJson('delivered'))?.files || {};
     const have = new Set((await readJson('kindle-files'))?.wallpapers || []);
     for (const path of report.received) {
       const p = parsePathname(path);
       if (!p || !SYNC_SHELVES.includes(p.shelf)) continue;
       if (p.shelf === 'wallpapers') have.add(p.name);
-      await remove(p.pathname).catch(() => {});
+      const got = new Set([...(delivered[p.pathname] || []), ...(who ? [who] : [])]);
+      if (linked.length > 0 && linked.every((h) => got.has(h))) {
+        await remove(p.pathname).catch(() => {});
+        delete delivered[p.pathname];
+      } else delivered[p.pathname] = [...got];
     }
+    // forget entries of files that are gone, so the list stays short
+    const present = new Set((await list()).map((f) => f.pathname));
+    for (const k of Object.keys(delivered)) if (!present.has(k)) delete delivered[k];
+    await writeJson('delivered', { files: delivered });
     await writeJson('kindle-files', { wallpapers: [...have].slice(-200) });
   }
   return json({ ok: true });

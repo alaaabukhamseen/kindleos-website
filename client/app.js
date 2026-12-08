@@ -302,6 +302,35 @@ function renderLog() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Library tab: what the Kindle reported at its last sync, with search
+// ---------------------------------------------------------------------------------------------
+function readBar(p) {
+  const i = h('i');
+  i.style.width = p + '%';
+  return h('div', { class: 'readbar', title: `${p}% read` }, i);
+}
+
+function renderLibrary() {
+  const list = $('#lib-list');
+  if (!list || !state) return;
+  const st = state.status;
+  const items = st?.library || [];
+  const note = $('#lib-note');
+  if (note) note.textContent = st ? `${items.length} item(s) on your Kindle, as of its last sync ${ago(st.receivedAt)}.` : 'Your Kindle has not synced yet.';
+  const q = ($('#lib-search')?.value || '').trim().toLowerCase();
+  const shown = items.filter((x) => !q || x.t.toLowerCase().includes(q) || (x.a || '').toLowerCase().includes(q));
+  list.replaceChildren();
+  if (!shown.length) return list.append(h('li', { class: 'empty' }, items.length ? 'Nothing matches.' : 'No books reported yet. Sync the Kindle once to see them here.'));
+  for (const x of shown) {
+    list.append(h('li', { class: 'row' },
+      h('div', { class: 'name' }, h('b', {}, x.t), x.a ? h('div', { class: 'muted' }, x.a) : ''),
+      h('span', { class: 'meta' }, [x.m ? 'manga' : '', x.f ? x.f.toUpperCase() : '', x.s !== undefined ? `${x.s} MB` : ''].filter(Boolean).join(' · ')),
+      readBar(x.p ?? 0)));
+  }
+}
+$('#lib-search')?.addEventListener('input', renderLibrary);
+
+// ---------------------------------------------------------------------------------------------
 // Notes tab
 // ---------------------------------------------------------------------------------------------
 let notes = [];
@@ -366,8 +395,32 @@ $('#note-cancel')?.addEventListener('click', resetNoteForm);
 
 function renderPair() {
   if (!boot.open) return;
-  $('#pair-form').hidden = Boolean(state.linked);
-  $('#pair-linked').hidden = !state.linked;
+  const list = state.devices || [];
+  $('#pair-linked').hidden = list.length === 0;
+  const ul = $('#pair-devices');
+  ul.replaceChildren();
+  list.forEach((d, i) => {
+    const shown = d.name || `Kindle ${i + 1}`;
+    const bits = [];
+    if (d.last) {
+      bits.push(`synced ${ago(d.last.at)}`);
+      if (Number.isInteger(d.last.battery)) bits.push(`battery ${d.last.battery}%`);
+      if (d.last.kindleos) bits.push(`KindleOS ${d.last.kindleos}`);
+    } else bits.push(d.pairedAt ? `linked ${ago(d.pairedAt)}, not synced yet` : 'not synced yet');
+    ul.append(h('li', { class: 'row' },
+      h('span', { class: 'name' }, h('b', {}, shown), h('br'), h('span', { class: 'muted' }, bits.join('  -  '))),
+      h('button', { type: 'button', class: 'ren', onclick: async () => {
+        const name = prompt('A name for this Kindle:', d.name || '');
+        if (name === null) return;
+        try { await api('POST', '/api/device', { hash: d.hash, name }); state = await api('GET', '/api/config'); renderPair(); }
+        catch (err) { toast(err.message, true); }
+      } }, 'Name'),
+      h('button', { type: 'button', class: 'del', onclick: async () => {
+        if (!confirm(`Unlink ${shown}? It will stop syncing until you link it again.`)) return;
+        try { await api('POST', '/api/unlink', { hash: d.hash }); state = await api('GET', '/api/config'); renderPair(); renderKindle(); }
+        catch (err) { toast(err.message, true); }
+      } }, 'Unlink')));
+  });
 }
 
 function setupPair() {
@@ -378,6 +431,8 @@ function setupPair() {
     try {
       await api('POST', '/api/pair/claim', { code: $('#pair-code').value });
     } catch (err) { msg.textContent = err.message; return; }
+    const before = (state.devices || []).length;
+    $('#pair-code').value = '';
     toast('Code accepted. Your Kindle finishes linking in a few seconds.');
     // the Kindle collects its key by itself; look until it has
     for (let i = 0; i < 40; i++) {
@@ -385,14 +440,9 @@ function setupPair() {
       try {
         state = await api('GET', '/api/config');
       } catch { continue; }
-      if (state.linked) { renderPair(); renderKindle(); toast('Your Kindle is linked.'); return; }
+      if ((state.devices || []).length > before) { renderPair(); renderKindle(); toast('Your Kindle is linked.'); return; }
     }
     msg.textContent = 'The Kindle did not pick it up. Keep the code screen open on the Kindle and try again.';
-  });
-  $('#pair-unlink').addEventListener('click', async () => {
-    if (!confirm('Unlink this Kindle? It will stop syncing until you link it again.')) return;
-    try { await api('POST', '/api/unlink'); state = await api('GET', '/api/config'); renderPair(); }
-    catch (err) { toast(err.message, true); }
   });
 }
 
@@ -666,6 +716,7 @@ api('GET', '/api/config').then((data) => {
   renderConnect();
   renderPair();
   renderKindle();
+  renderLibrary();
   renderWeather();
   renderLog();
   renderSettings();

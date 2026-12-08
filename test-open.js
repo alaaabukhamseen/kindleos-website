@@ -159,17 +159,46 @@ test('old files nobody collected are deleted after a week', async () => {
   assert.deepEqual(man.files.map((f) => f.name), ['new.epub']);
 });
 
-test('unlinking stops the Kindle; pairing again replaces the old key', async () => {
+test('several Kindles can use one space; unlinking one leaves the others', async () => {
   const a = await visitor();
   const k1 = await pair(a);
   const k2 = await pair(a);
-  assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(k1.key) })).status, 401, 'the old key is replaced');
+  assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(k1.key) })).status, 200, 'the first still works');
+  assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(k2.key) })).status, 200);
+  const cfg = await (await fetch(base + '/api/config', { headers: a.h })).json();
+  assert.equal(cfg.devices.length, 2);
+  const { forgetDeviceCache } = await import('./lib/space.js');
+  assert.equal((await jpost('/api/unlink', { hash: cfg.devices[0].hash }, a.h)).status, 200);
+  forgetDeviceCache();
+  assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(k1.key) })).status, 401);
   assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(k2.key) })).status, 200);
   assert.equal((await jpost('/api/unlink', {}, a.h)).status, 200);
-  await new Promise((r) => setTimeout(r, 100));
-  const { forgetDeviceCache } = await import('./lib/space.js');
   forgetDeviceCache();
   assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(k2.key) })).status, 401);
+});
+
+test('a file waits until every linked Kindle has it', async () => {
+  const a = await visitor();
+  const k1 = await pair(a);
+  const k2 = await pair(a);
+  await upload(a, 'books', 'shared.epub', 'both');
+  const names = async (k) => (await (await fetch(base + '/api/sync/manifest', { headers: kindle(k.key) })).json()).files.map((f) => f.name);
+  assert.equal((await jpost('/api/sync/report', { ok: true, received: ['books/shared.epub'] }, kindle(k1.key))).status, 200);
+  assert.deepEqual(await names(k2), ['shared.epub'], 'the second Kindle can still get it');
+  assert.equal((await jpost('/api/sync/report', { ok: true, received: ['books/shared.epub'] }, kindle(k1.key))).status, 200);
+  assert.deepEqual(await names(k2), ['shared.epub'], 'the same Kindle reporting twice does not count twice');
+  assert.equal((await jpost('/api/sync/report', { ok: true, received: ['books/shared.epub'] }, kindle(k2.key))).status, 200);
+  assert.deepEqual(await names(k2), [], 'now both have it, so the website deleted it');
+});
+
+test('at most five Kindles per space: the oldest is dropped', async () => {
+  const a = await visitor();
+  const keys = [];
+  for (let i = 0; i < 6; i++) keys.push(await pair(a));
+  const { forgetDeviceCache } = await import('./lib/space.js');
+  forgetDeviceCache();
+  assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(keys[0].key) })).status, 401);
+  assert.equal((await fetch(base + '/api/sync/ping', { headers: kindle(keys[5].key) })).status, 200);
 });
 
 test('pairing is limited: too many codes from one address are refused', async () => {
@@ -188,4 +217,36 @@ test('one address cannot make endless spaces', async () => {
   let last;
   for (let i = 0; i < 8; i++) last = (await fetch(base + '/', { headers: { 'X-Forwarded-For': '198.51.100.7' } })).status;
   assert.equal(last, 429);
+});
+
+test('each Kindle can be named and shows its own last report', async () => {
+  const a = await visitor();
+  const k1 = await pair(a);
+  const k2 = await pair(a);
+  const devs = (await (await fetch(base + '/api/config', { headers: a.h })).json()).devices;
+  assert.equal((await jpost('/api/device', { hash: devs[1].hash, name: '  Bedroom <b>  ' }, a.h)).status, 200);
+  assert.equal((await jpost('/api/device', { hash: 'f'.repeat(64), name: 'x' }, a.h)).status, 404);
+  assert.equal((await jpost('/api/device', { hash: devs[0].hash, name: 'x' }, kindle(k1.key))).status, 403, 'a Kindle cannot rename');
+  assert.equal((await jpost('/api/sync/report', { ok: true, battery: 77, kindleos: '0.9.0', received: [] }, kindle(k2.key))).status, 200);
+  const after = (await (await fetch(base + '/api/config', { headers: a.h })).json()).devices;
+  assert.equal(after[1].name, 'Bedroom b');
+  assert.equal(after[1].last.battery, 77);
+  assert.equal(after[0].last, null, 'the other Kindle has not reported');
+});
+
+test('the Kindle library report is cleaned, capped, and shown to the owner only', async () => {
+  const a = await visitor(), b = await visitor();
+  const ka = await pair(a);
+  const items = [{ t: 'Dune', a: 'Frank Herbert', p: 42.4, f: 'EPUB', s: 1.26 }, { t: '   ' }, { t: 'x'.repeat(500), p: 900, evil: '<script>' }, 'junk', null];
+  for (let i = 0; i < 400; i++) items.push({ t: 'Book ' + i });
+  assert.equal((await jpost('/api/sync/report', { ok: true, library: items }, kindle(ka.key))).status, 200);
+  const cfg = await (await fetch(base + '/api/config', { headers: { Cookie: a.cookie } })).json();
+  const lib = cfg.status.library;
+  assert.equal(lib.length, 300, 'capped at 300');
+  assert.deepEqual(lib[0], { t: 'Dune', a: 'Frank Herbert', p: 42, f: 'epub', s: 1.3 });
+  assert.equal(lib[1].t.length, 120, 'long titles are cut');
+  assert.equal(lib[1].p, 100, 'percent is clamped');
+  assert.equal(lib[1].evil, undefined, 'unknown fields are dropped');
+  const other = await (await fetch(base + '/api/config', { headers: { Cookie: b.cookie } })).json();
+  assert.equal(other.status ?? null, null, "another visitor does not see this Kindle's library");
 });

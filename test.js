@@ -278,7 +278,7 @@ test('report: the Kindle can report, input is cleaned, the website shows it', as
   assert.equal((await post({}, {})).status, 401);
   assert.equal((await post('not json')).status, 400);
   assert.equal((await post('[]')).status, 400);
-  assert.equal((await post('x'.repeat(30000))).status, 413);
+  assert.equal((await post('x'.repeat(80000))).status, 413);
   const r = await post({
     ok: true, device: 'Kindle PW4', koreader: 'v2026.07.1', battery: 80, free_mb: 26000.7, revision: 'abc123',
     downloaded: ['a.png', 5, 'b.epub'], failed: [{ name: 'x.cbz', error: 'no space' }, 'garbage'], applied: ['night_mode'], restart_needed: ['language'],

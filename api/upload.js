@@ -6,12 +6,12 @@ import { checkAuth, authLevel, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname, MAX_BYTES } from '../lib/config.js';
 import { localMode, writeLocal, list, readJson } from '../lib/store.js';
-import { openMode, LIMITS, current, prefix } from '../lib/space.js';
+import { openMode, LIMITS, current, prefix, devicesOf } from '../lib/space.js';
 
 // open mode: a visitor may only add a limited amount (what waits for the Kindle counts, what it already took does not)
 async function roomFor(size) {
   // the one catch of the shared website: a Kindle must be linked first (this also keeps anonymous visitors from using it as free storage)
-  if (!(await readJson('kindle-link'))?.deviceHash) return 'Link your Kindle first (Kindle tab). Then you can add files for it.';
+  if (!devicesOf(await readJson('kindle-link')).length) return 'Link your Kindle first (Kindle tab). Then you can add files for it.';
   if (size > LIMITS.maxFileBytes) return `A file can be at most ${Math.round(LIMITS.maxFileBytes / 1048576)} MB on the shared website.`;
   const mine = (await list()).filter((f) => !f.pathname.startsWith('config/'));
   if (mine.length >= LIMITS.maxPendingFiles) return `At most ${LIMITS.maxPendingFiles} files can wait for the Kindle. Sync it first.`;

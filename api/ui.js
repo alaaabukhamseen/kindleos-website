@@ -45,6 +45,7 @@ button:disabled{opacity:.5;cursor:default}
 ul{list-style:none;margin:0;padding:0}
 li.row{display:flex;gap:.6rem;align-items:center;padding:.65rem 0;border-top:1px solid var(--line)}
 li.row:first-child{border-top:0}
+.readbar{height:.5rem;border:2px solid var(--edge);border-radius:.4rem;min-width:5rem;flex:0 0 5rem;overflow:hidden}.readbar>i{display:block;height:100%;background:var(--edge)}
 .name{flex:1;min-width:0;overflow-wrap:anywhere}.meta{color:var(--mute);font-size:.8rem;white-space:nowrap}
 a{color:var(--acc)}.empty,.muted{color:var(--mute)}.muted{font-size:.9rem}.err{color:var(--bad)}
 .note{background:var(--note);padding:.6rem .9rem;border-radius:.6rem;border:2px solid var(--edge)}
@@ -78,7 +79,7 @@ fieldset{border:2px solid var(--line);border-radius:.8rem;margin:1rem 0}legend{c
 [hidden]{display:none!important}
 `;
 
-const OPEN_CONNECT = `<h2>Link your Kindle (once)</h2>
+const OPEN_CONNECT = `<h2>Link your Kindle</h2>
   <div class="card" id="pair-card">
     <div id="pair-form">
       <ol>
@@ -91,8 +92,9 @@ const OPEN_CONNECT = `<h2>Link your Kindle (once)</h2>
       <p class="err" id="pair-msg"></p>
     </div>
     <div id="pair-linked" hidden>
-      <p><b>Your Kindle is linked.</b> It syncs by itself now: tap <b>Sync now</b> in KindleOS whenever you add something here.</p>
-      <button type="button" class="del" id="pair-unlink">Unlink this Kindle</button>
+      <h3>Linked Kindles</h3>
+      <ul id="pair-devices"></ul>
+      <p class="muted">You can link more than one Kindle: repeat the steps above on the next one. A file is deleted from the website once every linked Kindle has it.</p>
     </div>
   </div>
   <p class="muted">This is a shared website with no password: this browser holds your private space. Files you add wait here only until your Kindle picks them up, then they are deleted from the website and live on your Kindle. If you clear your browser, link the Kindle again.</p>`;
@@ -140,6 +142,7 @@ async function page(request, setCookie) {
   <button data-tab="kindle" role="tab">Kindle</button>
   <button data-tab="wallpapers" role="tab">Wallpapers</button>
   <button data-tab="books" role="tab">Books</button>
+  <button data-tab="library" role="tab">Library</button>
   <button data-tab="notes" role="tab">Notes</button>
   <button data-tab="words" role="tab">Words</button>
   <button data-tab="settings" role="tab">Settings</button>
@@ -167,6 +170,15 @@ async function page(request, setCookie) {
   <div class="card" id="weather-card"><p class="muted">Loading...</p></div>
   <h2>Activity</h2>
   <div class="card" id="kindle-log"><p class="muted">Loading...</p></div>
+</section>
+
+<section data-panel="library" hidden>
+  <h2>On your Kindle</h2>
+  <p class="muted" id="lib-note">What is on your Kindle, as of its last sync.</p>
+  <div class="card">
+    <input id="lib-search" type="search" placeholder="Search by title or author" aria-label="Search the library" dir="auto">
+    <ul id="lib-list"><li class="empty">Loading...</li></ul>
+  </div>
 </section>
 
 <section data-panel="notes" hidden>

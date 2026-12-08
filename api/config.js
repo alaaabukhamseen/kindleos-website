@@ -9,7 +9,12 @@ import { SCHEMA, defaultConfig, validateSettings, validateWallpaper, revisionOf 
 import { currentPacks, packsRevision } from '../lib/wordpacks.js';
 import { buildPreview } from '../lib/preview.js';
 import { cleanPlace } from '../lib/weather.js';
-import { openMode } from '../lib/space.js';
+import { openMode, devicesOf } from '../lib/space.js';
+
+async function deviceList() {
+  const stat = (await readJson('device-status')) || {};
+  return devicesOf(await readJson('kindle-link')).map((d) => ({ hash: d.hash, pairedAt: d.pairedAt, name: d.name || '', last: stat[d.hash] || null }));
+}
 
 async function siteFiles() {
   const parsed = (await list()).map((f) => ({ ...f, p: parsePathname(f.pathname) })).filter((x) => x.p);
@@ -48,7 +53,8 @@ async function GET_handler(request) {
     wallpapers: files.wallpapers,
     deviceLogin: deviceLoginEnabled(),
     open: openMode(),
-    linked: openMode() ? Boolean((await readJson('kindle-link'))?.deviceHash) : undefined,
+    linked: openMode() ? devicesOf(await readJson('kindle-link')).length > 0 : undefined,
+    devices: openMode() ? await deviceList() : undefined,
     waitingWallpapers: files.waitingWallpapers,
     preview: await previewOf(config, status, files.synced),
   });
