@@ -50,5 +50,10 @@
       "source": "/api/device",
       "destination": "/api/sync?action=device-name"
     }
-  ]
+  ],
+  "functions": {
+    "api/file.js": {
+      "maxDuration": 60
+    }
+  }
 }
