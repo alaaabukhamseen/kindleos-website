@@ -1,10 +1,11 @@
+import { scoped } from '../lib/scope.js';
 // JSON list of everything, for Kindle-side tools (the future app installer).
 import { guard } from '../lib/auth.js';
 import { origin, json } from '../lib/http.js';
 import { list } from '../lib/store.js';
 import { parsePathname, naturalCompare } from '../lib/config.js';
 
-export async function GET(request) {
+async function GET_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   const base = origin(request);
@@ -21,3 +22,5 @@ export async function GET(request) {
     }));
   return json({ files });
 }
+
+export const GET = scoped(GET_handler);

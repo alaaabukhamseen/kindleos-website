@@ -1,9 +1,10 @@
+import { scoped } from '../lib/scope.js';
 import { guard, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname } from '../lib/config.js';
 import { remove, readJson, writeJson } from '../lib/store.js';
 
-export async function POST(request) {
+async function POST_handler(request) {
   const denied = await guard(request);
   if (denied) return denied;
   if (crossSite(request) || !(request.headers.get('content-type') || '').includes('application/json')) {
@@ -27,3 +28,5 @@ export async function POST(request) {
   }
   return json({ ok: true });
 }
+
+export const POST = scoped(POST_handler);

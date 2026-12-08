@@ -59,6 +59,25 @@ Command-line alternative (from a clone of this repo): `npx vercel login`, `npx v
 Good to know: Vercel Hobby (free) includes 1 GB of Blob storage and 10 GB of transfer per month (checked on Vercel's pricing page,
 Nov 2026), so a large manga collection fills it quickly. One file must stay under 3.5 GB (the Kindle's limit).
 
+## Shared mode: a website anyone can open (no password)
+
+Normally the site is yours alone (one password). If you want to run a **shared** site that anyone can open and use, set
+`KINDLEOS_OPEN=1` and a long random `KINDLEOS_SECRET` (at least 32 characters; it signs the visitors' cookies) instead of
+`LIBRARY_PASSWORD`. Then:
+
+- Every visitor gets a **private space**, remembered in their browser. Nobody sees anyone else's files, notes or settings.
+- To link a Kindle, KindleOS > Connection > **Pair with a website** shows a short code, and the visitor types it on the
+  website (Kindle tab). The Kindle then receives its own secret key, once. After that it syncs without typing anything.
+- Books, manga and wallpapers **wait on the server only until the Kindle has them**. When the Kindle reports that it
+  received a file, the website deletes its copy (the Kindle keeps its own). Files nobody collects are deleted after 7 days.
+  Only small things stay: notes, settings and the names of wallpapers.
+- The one catch: uploads are switched on only after a Kindle has been linked, which also keeps anonymous visitors from
+  using your storage. Per visitor: 150 MB per file, 250 MB and 40 files waiting at once.
+- Pairing and new spaces are rate limited. Because everything is stored in **your** Vercel Blob store, also set a spending
+  limit in your Vercel account.
+
+The Updates and Other files tabs are hidden on a shared site. Not tested on a busy public site yet.
+
 ## Connect the Kindle (once)
 
 1. Install KindleOS on the Kindle (see the **kindleos** repository).

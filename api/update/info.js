@@ -1,3 +1,4 @@
+import { scoped } from '../../lib/scope.js';
 // The newest KindleOS update that is ready (both files uploaded, description valid, zip present with the right size).
 // Only the Kindle's button asks for this; nothing is ever pushed to the Kindle.
 import { guard } from '../../lib/auth.js';
@@ -6,7 +7,7 @@ import { list, read } from '../../lib/store.js';
 import { parsePathname } from '../../lib/config.js';
 import { compareVersions, versionOfJsonName, cleanUpdate } from '../../lib/updates.js';
 
-export async function GET(request) {
+async function GET_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   const files = (await list())
@@ -38,3 +39,5 @@ export async function GET(request) {
   }
   return json({ version: null, ignored });
 }
+
+export const GET = scoped(GET_handler);

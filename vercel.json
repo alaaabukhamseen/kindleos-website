@@ -29,6 +29,22 @@
     {
       "source": "/api/sync/ping",
       "destination": "/api/sync?action=ping"
+    },
+    {
+      "source": "/api/pair/start",
+      "destination": "/api/sync?action=pair-start"
+    },
+    {
+      "source": "/api/pair/claim",
+      "destination": "/api/sync?action=pair-claim"
+    },
+    {
+      "source": "/api/pair/poll",
+      "destination": "/api/sync?action=pair-poll"
+    },
+    {
+      "source": "/api/unlink",
+      "destination": "/api/sync?action=unlink"
     }
   ]
 }

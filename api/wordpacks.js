@@ -1,3 +1,4 @@
+import { scoped } from '../lib/scope.js';
 // The words Hangman and Barra Alsalfa play with. The Kindle may read them (its password is enough);
 // only the website password may change them. Nothing here can reach the Kindle's settings or files.
 import { guard, crossSite } from '../lib/auth.js';
@@ -5,7 +6,7 @@ import { json } from '../lib/http.js';
 import { readJson, writeJson } from '../lib/store.js';
 import { DEFAULT_PACKS, LIMITS, validatePacks, packsRevision, currentPacks } from '../lib/wordpacks.js';
 
-export async function GET(request) {
+async function GET_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   const packs = await currentPacks();
@@ -13,7 +14,7 @@ export async function GET(request) {
   return json({ revision: packsRevision(packs), packs, defaults: DEFAULT_PACKS, limits: LIMITS });
 }
 
-export async function PUT(request) {
+async function PUT_handler(request) {
   const denied = await guard(request);
   if (denied) return denied;
   if (crossSite(request) || !(request.headers.get('content-type') || '').includes('application/json')) {
@@ -32,3 +33,6 @@ export async function PUT(request) {
   await writeJson('wordpacks', { version: 1, packs: v.value, updatedAt: new Date().toISOString() });
   return json({ ok: true, revision: packsRevision(v.value), packs: v.value });
 }
+
+export const GET = scoped(GET_handler);
+export const PUT = scoped(PUT_handler);

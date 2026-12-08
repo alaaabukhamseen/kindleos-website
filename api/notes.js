@@ -1,3 +1,4 @@
+import { scoped } from '../lib/scope.js';
 // Notes. GET gives the whole list (with deleted notes marked, so the Kindle can drop them too).
 // POST merges the notes you send into the list. The Kindle's password may do this too (and nothing else that writes):
 // it can only add or change notes, never files, settings or updates.
@@ -6,14 +7,14 @@ import { json } from '../lib/http.js';
 import { readJson, writeJson } from '../lib/store.js';
 import { mergeNotes } from '../lib/notes.js';
 
-export async function GET(request) {
+async function GET_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   const doc = await readJson('notes');
   return json({ notes: mergeNotes(doc?.notes, []) });
 }
 
-export async function POST(request) {
+async function POST_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   if (crossSite(request) || !(request.headers.get('content-type') || '').includes('application/json')) return json({ error: 'Forbidden' }, 403);
@@ -31,3 +32,6 @@ export async function POST(request) {
   await writeJson('notes', { notes: merged, updatedAt: new Date().toISOString() });
   return json({ notes: merged });
 }
+
+export const GET = scoped(GET_handler);
+export const POST = scoped(POST_handler);

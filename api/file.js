@@ -1,3 +1,4 @@
+import { scoped } from '../lib/scope.js';
 // Serves one file. Reached as /api/files/<shelf>/<name> (vercel.json rewrites that to this plain function, which is
 // more dependable on Vercel than a "catch-all" file name) or directly as /api/file?shelf=...&name=...
 import { guard } from '../lib/auth.js';
@@ -49,7 +50,7 @@ export function parseRange(header, size) {
   return { start, end };
 }
 
-export async function GET(request) {
+async function GET_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   const t = target(request);
@@ -69,7 +70,7 @@ export async function GET(request) {
 }
 
 // KOReader sends HEAD first to learn the file name.
-export async function HEAD(request) {
+async function HEAD_handler(request) {
   const denied = await guard(request, 'device');
   if (denied) return denied;
   const t = target(request);
@@ -78,3 +79,6 @@ export async function HEAD(request) {
   if (!file) return new Response(null, { status: 404 });
   return new Response(null, { headers: headers(file, t.name, file.size, null) });
 }
+
+export const GET = scoped(GET_handler);
+export const HEAD = scoped(HEAD_handler);

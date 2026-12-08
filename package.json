@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "description": "Personal Kindle library: upload files, serve them to KOReader over OPDS.",
   "scripts": {
     "build:client": "esbuild client/app.js --bundle --minify --format=esm --outfile=public/app.js",
     "dev": "node dev-server.js",
-    "test": "node --test test.js test-client.js"
+    "test": "node --test test.js test-client.js test-open.js"
   },
   "dependencies": {
     "@vercel/blob": "2.9.0"

@@ -1,10 +1,11 @@
+import { scoped } from '../lib/scope.js';
 import { guard, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname } from '../lib/config.js';
 import { rename, stat, readJson, writeJson } from '../lib/store.js';
 
 // Rename one file inside its shelf. Never overwrites: if the new name is taken the answer is an error.
-export async function POST(request) {
+async function POST_handler(request) {
   const denied = await guard(request);
   if (denied) return denied;
   if (crossSite(request) || !(request.headers.get('content-type') || '').includes('application/json')) {
@@ -32,3 +33,5 @@ export async function POST(request) {
   }
   return json({ ok: true, pathname: to.pathname });
 }
+
+export const POST = scoped(POST_handler);

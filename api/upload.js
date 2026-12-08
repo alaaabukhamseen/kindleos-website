@@ -1,12 +1,25 @@
+import { scoped } from '../lib/scope.js';
 // Browser uploads go straight to Vercel Blob (they cannot pass through a function: 4.5 MB body limit).
 // This route only hands out a short-lived upload token, after checking the password.
 import { handleUpload } from '@vercel/blob/client';
 import { checkAuth, authLevel, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname, MAX_BYTES } from '../lib/config.js';
-import { localMode, writeLocal } from '../lib/store.js';
+import { localMode, writeLocal, list, readJson } from '../lib/store.js';
+import { openMode, LIMITS, current, prefix } from '../lib/space.js';
 
-export async function POST(request) {
+// open mode: a visitor may only add a limited amount (what waits for the Kindle counts, what it already took does not)
+async function roomFor(size) {
+  // the one catch of the shared website: a Kindle must be linked first (this also keeps anonymous visitors from using it as free storage)
+  if (!(await readJson('kindle-link'))?.deviceHash) return 'Link your Kindle first (Kindle tab). Then you can add files for it.';
+  if (size > LIMITS.maxFileBytes) return `A file can be at most ${Math.round(LIMITS.maxFileBytes / 1048576)} MB on the shared website.`;
+  const mine = (await list()).filter((f) => !f.pathname.startsWith('config/'));
+  if (mine.length >= LIMITS.maxPendingFiles) return `At most ${LIMITS.maxPendingFiles} files can wait for the Kindle. Sync it first.`;
+  if (mine.reduce((n, f) => n + f.size, 0) + size > LIMITS.maxPendingBytes) return 'Too much is waiting for the Kindle. Sync it first.';
+  return null;
+}
+
+async function POST_handler(request) {
   if (crossSite(request)) return json({ error: 'Forbidden' }, 403);
   const url = new URL(request.url);
 
@@ -15,6 +28,11 @@ export async function POST(request) {
     if (checkAuth(request) !== true) return json({ error: 'Login required' }, authLevel(request) === 'device' ? 403 : 401);
     const t = parsePathname(url.searchParams.get('path'));
     if (!t) return json({ error: 'Bad path' }, 400);
+    if (openMode()) {
+      const size = Number(request.headers.get('content-length') || 0);
+      const why = await roomFor(size);
+      if (why) return json({ error: why }, 413);
+    }
     try {
       await writeLocal(t.pathname, request.body);
     } catch (e) {
@@ -35,11 +53,17 @@ export async function POST(request) {
       body,
       onBeforeGenerateToken: async (pathname) => {
         if (checkAuth(request) !== true) throw new Error('Login required');
-        if (!parsePathname(pathname)) throw new Error('Bad file name or shelf');
+        if (openMode()) {
+          // the browser sends the full path; it must be inside this visitor's own space
+          if (!current().space || !pathname.startsWith(prefix())) throw new Error('Not your folder');
+          if (!parsePathname(pathname.slice(prefix().length))) throw new Error('Bad file name or shelf');
+          const why = await roomFor(0);
+          if (why) throw new Error(why);
+        } else if (!parsePathname(pathname)) throw new Error('Bad file name or shelf');
         return {
           addRandomSuffix: false, // keep the real file name
           allowOverwrite: false, // never replace an existing file
-          maximumSizeInBytes: MAX_BYTES,
+          maximumSizeInBytes: openMode() ? LIMITS.maxFileBytes : MAX_BYTES,
         };
       },
     });
@@ -48,3 +72,5 @@ export async function POST(request) {
     return json({ error: e.message }, 400);
   }
 }
+
+export const POST = scoped(POST_handler);

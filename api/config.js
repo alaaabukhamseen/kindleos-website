@@ -1,3 +1,4 @@
+import { scoped } from '../lib/scope.js';
 // The settings the website sends to the Kindle, the Kindle's last sync report, the weather city, and a preview
 // of what the next sync will bring (admin only).
 import { guard, crossSite, deviceLoginEnabled } from '../lib/auth.js';
@@ -8,11 +9,16 @@ import { SCHEMA, defaultConfig, validateSettings, validateWallpaper, revisionOf 
 import { currentPacks, packsRevision } from '../lib/wordpacks.js';
 import { buildPreview } from '../lib/preview.js';
 import { cleanPlace } from '../lib/weather.js';
+import { openMode } from '../lib/space.js';
 
 async function siteFiles() {
   const parsed = (await list()).map((f) => ({ ...f, p: parsePathname(f.pathname) })).filter((x) => x.p);
+  // open site: wallpapers the Kindle already received are gone from the server but still count as choices
+  const gone = openMode() ? (await readJson('kindle-files'))?.wallpapers || [] : [];
+  const waiting = parsed.filter((x) => x.p.shelf === 'wallpapers').map((x) => x.p.name);
   return {
-    wallpapers: parsed.filter((x) => x.p.shelf === 'wallpapers').map((x) => x.p.name).sort(naturalCompare),
+    wallpapers: [...new Set([...waiting, ...gone])].sort(naturalCompare),
+    waitingWallpapers: waiting,
     synced: parsed.filter((x) => SYNC_SHELVES.includes(x.p.shelf)).map((x) => ({ name: x.p.name })),
   };
 }
@@ -26,7 +32,7 @@ async function previewOf(config, status, files) {
   });
 }
 
-export async function GET(request) {
+async function GET_handler(request) {
   const denied = await guard(request);
   if (denied) return denied;
   const config = (await readJson('settings')) || defaultConfig();
@@ -41,11 +47,14 @@ export async function GET(request) {
     log,
     wallpapers: files.wallpapers,
     deviceLogin: deviceLoginEnabled(),
+    open: openMode(),
+    linked: openMode() ? Boolean((await readJson('kindle-link'))?.deviceHash) : undefined,
+    waitingWallpapers: files.waitingWallpapers,
     preview: await previewOf(config, status, files.synced),
   });
 }
 
-export async function PUT(request) {
+async function PUT_handler(request) {
   const denied = await guard(request);
   if (denied) return denied;
   if (crossSite(request) || !(request.headers.get('content-type') || '').includes('application/json')) {
@@ -82,3 +91,6 @@ export async function PUT(request) {
     preview: await previewOf(config, status, files.synced),
   });
 }
+
+export const GET = scoped(GET_handler);
+export const PUT = scoped(PUT_handler);

@@ -65,7 +65,8 @@ function putLocal(pathname, file, onProgress) {
 async function uploadFile(shelf, name, file, onProgress) {
   const pathname = `${shelf}/${name}`;
   if (LOCAL) return putLocal(pathname, file, onProgress);
-  return upload(pathname, file, {
+  // an open site keeps every visitor in a folder of their own: the server checks the path starts with it
+  return upload((boot.prefix || '') + pathname, file, {
     access: 'private',
     handleUploadUrl: '/api/upload',
     multipart: file.size > 20 * 1048576,
@@ -189,7 +190,7 @@ function renderKindle() {
   box.replaceChildren();
   const st = state.status;
   if (!st) {
-    box.append(h('p', { class: 'muted' }, 'Your Kindle has not synced yet. Follow the three steps above.'));
+    box.append(h('p', { class: 'muted' }, 'Your Kindle has not synced yet. Link it with the steps above.'));
   } else {
     const rows = [
       ['Last sync', `${ago(st.receivedAt)} (${new Date(st.receivedAt).toLocaleString()})`],
@@ -363,6 +364,38 @@ $('#note-form')?.addEventListener('submit', async (e) => {
 });
 $('#note-cancel')?.addEventListener('click', resetNoteForm);
 
+function renderPair() {
+  if (!boot.open) return;
+  $('#pair-form').hidden = Boolean(state.linked);
+  $('#pair-linked').hidden = !state.linked;
+}
+
+function setupPair() {
+  if (!boot.open) return;
+  $('#pair-go').addEventListener('click', async () => {
+    const msg = $('#pair-msg');
+    msg.textContent = '';
+    try {
+      await api('POST', '/api/pair/claim', { code: $('#pair-code').value });
+    } catch (err) { msg.textContent = err.message; return; }
+    toast('Code accepted. Your Kindle finishes linking in a few seconds.');
+    // the Kindle collects its key by itself; look until it has
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 3000));
+      try {
+        state = await api('GET', '/api/config');
+      } catch { continue; }
+      if (state.linked) { renderPair(); renderKindle(); toast('Your Kindle is linked.'); return; }
+    }
+    msg.textContent = 'The Kindle did not pick it up. Keep the code screen open on the Kindle and try again.';
+  });
+  $('#pair-unlink').addEventListener('click', async () => {
+    if (!confirm('Unlink this Kindle? It will stop syncing until you link it again.')) return;
+    try { await api('POST', '/api/unlink'); state = await api('GET', '/api/config'); renderPair(); }
+    catch (err) { toast(err.message, true); }
+  });
+}
+
 function renderConnect() {
   $('#site-url').textContent = location.origin;
   $('#device-login-note').textContent = state.deviceLogin
@@ -513,12 +546,14 @@ function renderWallpaperList() {
   const grid = h('div', { class: 'grid' + (w.mode === 'single' ? ' picking' : '') });
   if (!state.wallpapers.length) grid.append(h('p', { class: 'muted' }, 'No wallpapers yet. Make one above.'));
   for (const name of state.wallpapers) {
+    // on an open site a wallpaper the Kindle already received is deleted from the website: nothing to show or delete here
+    const here = !boot.open || (state.waitingWallpapers || []).includes(name);
     grid.append(h('div', { class: 'card' },
-      h('img', { src: `/api/files/wallpapers/${encodeURIComponent(name)}`, alt: name, loading: 'lazy' }),
+      here ? h('img', { src: `/api/files/wallpapers/${encodeURIComponent(name)}`, alt: name, loading: 'lazy' }) : h('p', { class: 'muted' }, 'Already on your Kindle'),
       h('div', { class: 'cap' },
         h('label', { class: 'pick' }, h('input', { type: 'radio', name: 'wpsingle', value: name, checked: name === single, onchange: () => { single = name; } }), ' Use this one'),
         h('span', { class: 'fname' }, name),
-        h('button', { type: 'button', class: 'del', 'data-path': `wallpapers/${name}` }, 'Delete'))));
+        here ? h('button', { type: 'button', class: 'del', 'data-path': `wallpapers/${name}` }, 'Delete') : null)));
   }
   const save = h('button', { type: 'button', class: 'main', onclick: async () => {
     const mode = $('input[name=wpmode]:checked', root)?.value || 'keep';
@@ -624,10 +659,12 @@ function renderUpdates() {
 // start
 // ---------------------------------------------------------------------------------------------
 setupStudio();
-api('GET', '/api/update/info').then((u) => { update = u; renderUpdates(); renderKindle(); }).catch(() => {});
+setupPair();
+if (!boot.open) api('GET', '/api/update/info').then((u) => { update = u; renderUpdates(); renderKindle(); }).catch(() => {});
 api('GET', '/api/config').then((data) => {
   state = data;
   renderConnect();
+  renderPair();
   renderKindle();
   renderWeather();
   renderLog();
