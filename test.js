@@ -718,6 +718,14 @@ test('weather: place is checked, answers are cached, an old answer survives a fa
   assert.deepEqual(cleanPlace({ lat: 24.7, lon: 46.7, label: 'Riyadh' }), { lat: 24.7, lon: 46.7, label: 'Riyadh' });
   assert.equal(weatherFrom({ current: { temperature_2m: 500, weather_code: 1 } }), null);
   assert.deepEqual(weatherFrom({ current: { temperature_2m: 23.6, weather_code: 3, is_day: 1 } }), { temperature: 24, code: 3, is_day: true });
+  // the forecast: good days are kept and rounded, bad days are dropped, the current weather survives without them
+  const dailyApi = { time: ['2026-12-08', '2026-12-09', 'junk', '2026-12-11', '2026-12-12'], weather_code: [3, 61, 0, 999, 0],
+    temperature_2m_max: [29.4, 27, 20, 20, 99], temperature_2m_min: [17.6, 16, 10, 10, 10], precipitation_probability_max: [10, 80.4, 0, 0, 0] };
+  const withDaily = weatherFrom({ current: { temperature_2m: 20, weather_code: 0, is_day: 1 }, daily: dailyApi });
+  assert.deepEqual(withDaily.daily, [{ date: '2026-12-08', code: 3, max: 29, min: 18, rain: 10 }, { date: '2026-12-09', code: 61, max: 27, min: 16, rain: 80 }]);
+  assert.equal(weatherFrom({ current: { temperature_2m: 20, weather_code: 0 }, daily: { time: 'x' } }).daily, undefined);
+  assert.equal(weatherFrom({ current: { temperature_2m: 20, weather_code: 0 }, daily: { time: Array.from({ length: 12 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`),
+    weather_code: Array(12).fill(1), temperature_2m_max: Array(12).fill(5), temperature_2m_min: Array(12).fill(1) } }).daily.length, 7);
 
   const place = { lat: 24.7, lon: 46.7, label: 'Riyadh' };
   let calls = 0;
