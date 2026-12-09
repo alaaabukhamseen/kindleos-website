@@ -116,3 +116,17 @@ no. Read [CONTRIBUTING.md](CONTRIBUTING.md) for the rules, then open an [issue](
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Storing files in Supabase instead of Vercel Blob
+
+Vercel Blob's free plan has small limits. The site can keep its files and settings in **Supabase Storage** instead.
+
+1. Make a free project at supabase.com. Open **Project Settings > API** and copy the **Project URL** and a server key: the new **Secret key** (`sb_secret_...`) or the legacy **service_role** key (the legacy keys are retired in early 2027).
+   The service_role key is a secret: it only goes into Vercel's settings, never into the website or GitHub.
+2. In Vercel, **Settings > Environment Variables**, add `SUPABASE_URL` and `SUPABASE_SERVICE_KEY`, then redeploy.
+   The private bucket (`kindleos`) is created on first use. Optional: `SUPABASE_BUCKET` (another bucket name) and
+   `SUPABASE_MAX_MB` (largest file; 50 by default, which is what Supabase's free plan allows).
+3. Check it against your real project once: `SUPABASE_URL=... SUPABASE_SERVICE_KEY=... node tools/check_supabase.mjs`
+
+With both variables set, Supabase is used and Vercel Blob is not. File names are stored in an encoded form, so Arabic
+names, spaces and `# ? &` all work. Files that were in Vercel Blob are not moved over.

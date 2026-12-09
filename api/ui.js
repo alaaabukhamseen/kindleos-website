@@ -1,6 +1,6 @@
 import { scoped } from '../lib/scope.js';
 import { guard, sessionCookie } from '../lib/auth.js';
-import { list, localMode } from '../lib/store.js';
+import { list, localMode, supabaseOn } from '../lib/store.js';
 import { SHELVES, parsePathname, naturalCompare } from '../lib/config.js';
 import { esc } from '../lib/opds.js';
 import { SECURITY_HEADERS, PAGE_CSP } from '../lib/http.js';
@@ -133,7 +133,7 @@ async function page(request, setCookie) {
   if (openMode()) await sweepPending().catch(() => {});
   const files = await list();
   const open = openMode();
-  const boot = JSON.stringify({ local: localMode(), open, prefix: prefix() }).replace(/</g, '\\u003c');
+  const boot = JSON.stringify({ local: localMode(), open, prefix: prefix(), storage: supabaseOn() ? 'supabase' : '' }).replace(/</g, '\\u003c');
 
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KindleOS control</title><style>${CSS}</style></head><body>

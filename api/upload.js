@@ -5,14 +5,16 @@ import { handleUpload } from '@vercel/blob/client';
 import { checkAuth, authLevel, crossSite } from '../lib/auth.js';
 import { json } from '../lib/http.js';
 import { parsePathname, MAX_BYTES } from '../lib/config.js';
-import { localMode, writeLocal, list, readJson } from '../lib/store.js';
+import { localMode, writeLocal, list, readJson, stat, supabaseOn, storageMaxBytes } from '../lib/store.js';
+import { signedUpload } from '../lib/supabase.js';
 import { openMode, LIMITS, current, prefix, devicesOf } from '../lib/space.js';
 
 // open mode: a visitor may only add a limited amount (what waits for the Kindle counts, what it already took does not)
 async function roomFor(size) {
   // the one catch of the shared website: a Kindle must be linked first (this also keeps anonymous visitors from using it as free storage)
   if (!devicesOf(await readJson('kindle-link')).length) return 'Link your Kindle first (Kindle tab). Then you can add files for it.';
-  if (size > LIMITS.maxFileBytes) return `A file can be at most ${Math.round(LIMITS.maxFileBytes / 1048576)} MB on the shared website.`;
+  const cap = Math.min(LIMITS.maxFileBytes, storageMaxBytes() ?? Infinity);
+  if (size > cap) return `A file can be at most ${Math.round(cap / 1048576)} MB on the shared website.`;
   const mine = (await list()).filter((f) => !f.pathname.startsWith('config/'));
   if (mine.length >= LIMITS.maxPendingFiles) return `At most ${LIMITS.maxPendingFiles} files can wait for the Kindle. Sync it first.`;
   if (mine.reduce((n, f) => n + f.size, 0) + size > LIMITS.maxPendingBytes) return 'Too much is waiting for the Kindle. Sync it first.';
@@ -39,6 +41,30 @@ async function POST_handler(request) {
       return json({ error: e.code === 'EEXIST' ? 'A file with this name already exists' : e.message }, 409);
     }
     return json({ ok: true });
+  }
+
+  // Supabase Storage: the browser asks for an address it may upload ONE file to, and then sends the file there itself.
+  if (supabaseOn()) {
+    const req = await request.json().catch(() => null);
+    if (!req || typeof req.pathname !== 'string') return json({ error: 'Bad request' }, 400);
+    if (checkAuth(request) !== true) return json({ error: 'Login required' }, authLevel(request) === 'device' ? 403 : 401);
+    const t = parsePathname(req.pathname);
+    if (!t) return json({ error: 'Bad file name or shelf' }, 400);
+    const size = Number(req.size) || 0;
+    if (openMode()) {
+      if (!current().space) return json({ error: 'Not your folder' }, 403);
+      const why = await roomFor(size);
+      if (why) return json({ error: why }, 413);
+    } else if (size > Math.min(MAX_BYTES, storageMaxBytes())) {
+      return json({ error: `A file can be at most ${Math.round(Math.min(MAX_BYTES, storageMaxBytes()) / 1048576)} MB.` }, 413);
+    }
+    if (await stat(t.pathname)) return json({ error: 'A file with this name already exists' }, 409);
+    try {
+      return json(await signedUpload(prefix(), t.pathname));
+    } catch (e) {
+      console.error(e);
+      return json({ error: 'The file storage did not answer. Try again in a moment.' }, 502);
+    }
   }
 
   // Token requests are checked here. The "upload completed" callback is signed by Vercel Blob itself.

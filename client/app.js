@@ -62,9 +62,32 @@ function putLocal(pathname, file, onProgress) {
   });
 }
 
+// Supabase Storage: ask our server for a one-time address, then send the file there from the browser.
+async function putSupabase(pathname, file, onProgress) {
+  const { url } = await api('POST', '/api/upload', { pathname, size: file.size });
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', url);
+    x.setRequestHeader('x-upsert', 'false');
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    x.onload = () => {
+      if (x.status < 300) return resolve();
+      let why = 'Upload failed';
+      try { why = JSON.parse(x.responseText).message || why; } catch { /* keep the plain text */ }
+      reject(new Error(x.status === 409 ? 'A file with this name already exists' : why));
+    };
+    x.onerror = () => reject(new Error('Network error'));
+    const form = new FormData();
+    form.append('cacheControl', '3600');
+    form.append('', file);
+    x.send(form);
+  });
+}
+
 async function uploadFile(shelf, name, file, onProgress) {
   const pathname = `${shelf}/${name}`;
   if (LOCAL) return putLocal(pathname, file, onProgress);
+  if (boot.storage === 'supabase') return putSupabase(pathname, file, onProgress);
   // an open site keeps every visitor in a folder of their own: the server checks the path starts with it
   return upload((boot.prefix || '') + pathname, file, {
     access: 'private',
