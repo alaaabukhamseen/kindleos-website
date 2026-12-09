@@ -62,6 +62,7 @@ async function POST_handler(request) {
     try {
       return json(await signedUpload(prefix(), t.pathname));
     } catch (e) {
+      if (e.exists) return json({ error: 'A file with this name already exists' }, 409);
       console.error(e);
       return json({ error: 'The file storage did not answer. Try again in a moment.' }, 502);
     }

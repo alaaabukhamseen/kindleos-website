@@ -25,8 +25,9 @@ try {
   ok('it downloads whole', (await text(await sb.read(prefix, name))) === '0123456789');
   const piece = await sb.read(prefix, name, { start: 2, end: 4 });
   ok(`a piece downloads (Range) and is marked partial`, piece?.partial === true && (await text(piece)) === '234');
-  const again = await fetch((await sb.signedUpload(prefix, name)).url, { method: 'PUT', body: form, headers: { 'x-upsert': 'false' } });
-  ok(`uploading the same name again is refused (answer ${again.status})`, !again.ok);
+  let refused = false;
+  try { await sb.signedUpload(prefix, name); } catch (e) { refused = e.exists === true; }
+  ok('an upload address for a name that already exists is refused (nothing is replaced)', refused);
   await sb.move(prefix, name, 'books/moved.txt');
   ok('rename works', (await sb.stat(prefix, name)) === null && (await sb.stat(prefix, 'books/moved.txt'))?.size === 10);
 } catch (e) {

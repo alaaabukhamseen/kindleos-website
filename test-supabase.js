@@ -44,6 +44,7 @@ const fake = http.createServer(async (req, res) => {
   if (p === '/bucket' && req.method === 'POST') { bucketMade++; return bucketMade === 1 ? send(200, { name: j.name }) : send(409, { message: 'The resource already exists' }); }
   if ((m && req.method === 'POST')) {
     const key = dec(m[1]);
+    if (objects.has(key)) return send(409, { statusCode: '409', error: 'Duplicate', message: 'The resource already exists' });
     const token = 'tok' + tokens.size;
     tokens.set(token, key);
     return send(200, { url: `/object/upload/sign/kindleos/${m[1]}?token=${token}`, token });
@@ -133,6 +134,7 @@ test('files: upload with a signed address, odd names, list, range, rename, remov
     const url = await sendSigned(name);
     assert.equal((await put(url, 'hello-epub-bytes')).status, 200);
     assert.equal((await put(url, 'again')).status, 409, 'a name that exists is never replaced');
+    await assert.rejects(() => sendSigned(name), (e) => e.exists === true, 'no upload address for a taken name');
     const files = (await store.list()).filter((f) => !f.pathname.startsWith('config/'));
     assert.deepEqual(files.map((f) => [f.pathname, f.size]), [[name, 16]]);
     assert.deepEqual(await store.stat(name), { size: 16, contentType: 'application/epub+zip' });
