@@ -62,32 +62,62 @@ function putLocal(pathname, file, onProgress) {
   });
 }
 
-// Supabase Storage: ask our server for a one-time address, then send the file there from the browser.
-async function putSupabase(pathname, file, onProgress) {
-  const { url } = await api('POST', '/api/upload', { pathname, size: file.size });
+// Outside storage (Supabase or R2): ask our server for a one-time address, then send the file there from the browser.
+async function putOutside(pathname, file, onProgress, total) {
+  const { url, form } = await api('POST', '/api/upload', { pathname, size: file.size, total: total ?? file.size });
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('PUT', url);
-    x.setRequestHeader('x-upsert', 'false');
+    if (form) x.setRequestHeader('x-upsert', 'false');
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     x.onload = () => {
       if (x.status < 300) return resolve();
-      let why = 'Upload failed';
+      let why = 'Upload failed (' + x.status + ')';
       try { why = JSON.parse(x.responseText).message || why; } catch { /* keep the plain text */ }
       reject(new Error(x.status === 409 ? 'A file with this name already exists' : why));
     };
-    x.onerror = () => reject(new Error('Network error'));
-    const form = new FormData();
-    form.append('cacheControl', '3600');
-    form.append('', file);
-    x.send(form);
+    x.onerror = () => reject(new Error('Network error. If this keeps happening, the storage may need its CORS setting (see the README).'));
+    if (form) {
+      const body = new FormData();
+      body.append('cacheControl', '3600');
+      body.append('', file);
+      x.send(body);
+    } else x.send(file);
   });
+}
+
+// A file bigger than one piece of the storage is cut into parts (name.kos-part-0001-of-0012, ...) and sent one after the
+// other; the website puts them back together when the Kindle downloads the file. A part that fails is tried again.
+async function putInParts(shelf, name, file, onProgress) {
+  const size = boot.partBytes;
+  const count = Math.ceil(file.size / size);
+  const base = `${shelf}/${name}`;
+  const label = (n) => `${base}.kos-part-${String(n).padStart(4, '0')}-of-${String(count).padStart(4, '0')}`;
+  try {
+    for (let n = 1; n <= count; n++) {
+      const piece = file.slice((n - 1) * size, n * size);
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await putOutside(label(n), piece, (p) => onProgress(Math.round((((n - 1) + p / 100) / count) * 100)), file.size);
+          break;
+        } catch (err) {
+          if (attempt >= 3 || /already exists|Link your Kindle|can be at most|Too much|At most/.test(err.message)) throw err;
+          await new Promise((r) => setTimeout(r, 1500 * attempt));
+        }
+      }
+    }
+  } catch (err) {
+    // do not leave half a file behind (but never touch a finished file that was already there)
+    if (!/already exists/.test(err.message)) await api('POST', '/api/delete', { pathname: base }).catch(() => {});
+    throw err;
+  }
 }
 
 async function uploadFile(shelf, name, file, onProgress) {
   const pathname = `${shelf}/${name}`;
   if (LOCAL) return putLocal(pathname, file, onProgress);
-  if (boot.storage === 'supabase') return putSupabase(pathname, file, onProgress);
+  if (boot.storage && boot.partBytes && file.size > boot.partBytes) return putInParts(shelf, name, file, onProgress);
+  if (boot.storage) return putOutside(pathname, file, onProgress);
   // an open site keeps every visitor in a folder of their own: the server checks the path starts with it
   return upload((boot.prefix || '') + pathname, file, {
     access: 'private',

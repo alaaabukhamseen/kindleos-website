@@ -130,3 +130,32 @@ Vercel Blob's free plan has small limits. The site can keep its files and settin
 
 With both variables set, Supabase is used and Vercel Blob is not. File names are stored in an encoded form, so Arabic
 names, spaces and `# ? &` all work. Files that were in Vercel Blob are not moved over.
+
+### Big books are cut into parts automatically
+
+When the storage limits one file (Supabase: 50 MB), the upload page cuts any bigger file into parts of about 48 MB
+(`Name.azw3.kos-part-0001-of-0012`, ...) and sends them one after the other, trying a failed part again up to 3 times. The
+website shows the parts as ONE file, and the Kindle downloads them as one file (with resume), so nothing changes for you.
+A file may be up to 1 GB in total on the shared site. An upload that stops half way is cleaned up (at once by the page, or
+after a day by the website). The storage itself still has its own total space (Supabase free: 1 GB).
+
+## Storing big files in S3-compatible storage (Backblaze B2, Cloudflare R2)
+
+For files bigger than Supabase's free 50 MB. Files up to 1 GB are accepted by default (`S3_MAX_MB` changes that). If an S3-compatible
+storage and Supabase are both set up, the S3 one is used.
+
+**Backblaze B2** (about 10 GB free; check at signup whether it asks for a card):
+1. Make a Backblaze account, then **Buckets > Create a Bucket**: private, any name. Note the bucket's **Endpoint** (like
+   `s3.us-west-004.backblazeb2.com`); the region is the middle part (`us-west-004`).
+2. **Application Keys > Add a New Application Key**, limited to that bucket, with read and write. Copy the **keyID** and **applicationKey** (shown once).
+3. In Vercel add `S3_ENDPOINT` (`https://` + the endpoint), `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` (the keyID) and
+   `S3_SECRET_ACCESS_KEY` (the applicationKey), then redeploy.
+4. Check it once, and let the script set the browser-upload (CORS) rule:
+   `S3_CORS_ORIGIN=https://your-site.vercel.app S3_ENDPOINT=... S3_REGION=... S3_BUCKET=... S3_ACCESS_KEY_ID=... S3_SECRET_ACCESS_KEY=... node tools/check_s3.mjs`
+   If the script cannot set CORS on your storage, set it in the storage's own CORS settings: allow origin = your site, method `PUT`, any header.
+
+**Cloudflare R2** works the same way (needs a payment card on file): use `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`
+(region "auto"). CORS policy in the bucket's settings: `[{"AllowedOrigins":["https://your-site.vercel.app"],"AllowedMethods":["PUT"],"AllowedHeaders":["*"],"MaxAgeSeconds":3600}]`
+
+On an open (shared) site, anyone could use up the free allowance with big files, so keep `S3_MAX_MB` modest if the address is public.
+A file that is bigger than allowed (a browser that lied about its size) is deleted the next time the site is opened.

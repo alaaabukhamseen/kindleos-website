@@ -182,6 +182,30 @@ test('the upload route hands out an address only to the owner, after the checks'
   assert.match((await r.json()).error, /Link your Kindle/);
 });
 
+test('a big book: parts are accepted by the upload route and read back as one file', async () => {
+  const { POST } = await import('./api/upload.js');
+  const cookie = `kos_space=${space.cookieFor(A)}`;
+  const ask = (body) => POST(new Request('http://site/api/upload', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) }));
+  assert.equal(store.partBytes() > 0 && store.partBytes() < 50 * 1048576, true, 'pieces are cut below the storage limit');
+  const total = 3 * 1048576 * 100; // 300 MB book
+  const pieces = ['aaaa', 'bbbb', 'cc'];
+  for (let n = 1; n <= 3; n++) {
+    const r = await ask({ pathname: store.partName('books/Big Book.azw3', n, 3), size: 40 * 1048576, total });
+    assert.equal(r.status, 200, 'part ' + n + ' ' + JSON.stringify(await r.clone().json()));
+    const { url } = await r.json();
+    assert.equal((await put(url, pieces[n - 1])).status, 200);
+  }
+  assert.equal((await ask({ pathname: store.partName('books/Big Book.azw3', 1, 3), size: 5, total })).status, 409, 'a part is never replaced');
+  assert.equal((await ask({ pathname: store.partName('books/Big Book.azw3', 1, 3), size: 5, total: 2 * 1024 ** 3 })).status, 413, 'more than the biggest book');
+  await inSpace(A, async () => {
+    assert.equal((await store.stat('books/Big Book.azw3')).size, 10);
+    assert.equal(await new Response((await store.read('books/Big Book.azw3', { start: 2, end: 8 })).stream).text(), 'aabbbbc');
+    assert.equal((await ask({ pathname: 'books/Big Book.azw3', size: 5 })).status, 409, 'the whole name is taken too');
+    await store.remove('books/Big Book.azw3');
+    assert.equal(await store.stat('books/Big Book.azw3'), null);
+  });
+});
+
 test('a new-style secret key (sb_secret_...) works whichever way the storage wants it sent', async () => {
   const sbm = await import('./lib/supabase.js');
   for (const style of ['wants-both', 'wants-apikey-only']) {
