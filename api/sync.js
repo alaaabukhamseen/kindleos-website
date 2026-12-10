@@ -5,7 +5,7 @@ import { scoped } from '../lib/scope.js';
 // /api/sync/ping here with ?action=... so the Kindle still uses the same addresses.
 import { guard, crossSite } from '../lib/auth.js';
 import { origin, json } from '../lib/http.js';
-import { list, readJson, writeJson, remove } from '../lib/store.js';
+import { list, readJson, writeJson, remove, directLinks } from '../lib/store.js';
 import { openMode, LIMITS, current, devicesOf } from '../lib/space.js';
 import { pairStart, pairClaim, pairPoll, unlink, nameDevice } from '../lib/pairing.js';
 import { sweepPending } from '../lib/sweep.js';
@@ -38,12 +38,15 @@ async function GET_handler(request) {
     .sort((a, b) => naturalCompare(a.f.pathname, b.f.pathname));
   // SHA-256 for files that were already hashed (or can be hashed within this request's budget); omitted otherwise
   const hashes = await checksumsFor(synced.map(({ f, p }) => ({ pathname: p.pathname, size: f.size })));
+  // big files: addresses straight at the storage, so the Kindle is not cut off by the website's 60-second limit
+  const direct = await directLinks(synced.map(({ p }) => p.pathname)).catch(() => ({}));
   const files = synced.map(({ f, p }) => ({
     shelf: p.shelf,
     name: p.name,
     size: f.size,
     ...(hashes[p.pathname] ? { sha256: hashes[p.pathname] } : {}),
     url: `${base}/api/files/${p.shelf}/${encodeURIComponent(p.name)}`,
+    ...(direct[p.pathname] ? { direct: direct[p.pathname] } : {}),
   }));
   // no city set = tell the Kindle to forget the old value; a fetch failure sends nothing, so the old value stays
   const weather = config.weather ? await currentWeather(config.weather).catch(() => null) : { none: true };

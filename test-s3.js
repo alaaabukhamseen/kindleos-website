@@ -138,6 +138,11 @@ test('files: signed browser upload, odd names, list with pages, range, rename, r
     assert.equal(piece.partial, true);
     assert.equal(await new Response(piece.stream).text(), 'azw3');
     assert.equal(piece.total, 16);
+    // the Kindle's direct address: a presigned GET, with Range
+    const [link] = (await store.directLinks([name]))[name];
+    assert.equal(link.size, 16);
+    assert.equal(await (await fetch(link.url)).text(), 'hello-azw3-bytes');
+    assert.equal(await (await fetch(link.url, { headers: { Range: 'bytes=6-9' } })).text(), 'azw3');
     await store.rename(name, 'books/renamed ✓.azw3');
     assert.equal(await store.stat(name), null);
     assert.equal((await store.stat('books/renamed ✓.azw3')).size, 16);

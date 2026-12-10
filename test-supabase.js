@@ -38,9 +38,31 @@ const fake = http.createServer(async (req, res) => {
     objects.set(key, multipartFile(body, req.headers['content-type']));
     return send(200, { Key: key });
   }
+  // a signed download address: the token stands in for the key, and Range works
+  const dm = /^\/object\/sign\/[^/]+\/(.+)$/.exec(p);
+  if (dm && req.method === 'GET') {
+    const key = dec(dm[1]);
+    if (tokens.get(u.searchParams.get('token')) !== 'get:' + key) return send(400, { error: 'InvalidJWT', message: 'bad token' });
+    const data = objects.get(key);
+    const r = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    if (r) {
+      const piece = data.subarray(Number(r[1]), r[2] === '' ? data.length : Number(r[2]) + 1);
+      res.writeHead(206, { 'Content-Range': `bytes ${r[1]}-${Number(r[1]) + piece.length - 1}/${data.length}`, 'Content-Length': piece.length });
+      return res.end(piece);
+    }
+    res.writeHead(200, { 'Content-Length': data.length }); return res.end(data);
+  }
   if (req.headers.authorization !== 'Bearer ' + KEY || req.headers.apikey !== KEY) return send(401, { message: 'no key' });
   let j = {};
   try { j = body.length && (req.headers['content-type'] || '').includes('json') ? JSON.parse(body) : {}; } catch { /* raw body */ }
+  if (dm && req.method === 'POST') {
+    const key = dec(dm[1]);
+    if (!objects.has(key)) return send(400, { message: 'Object not found' });
+    if (!(j.expiresIn > 0)) return send(400, { message: 'expiresIn is required' });
+    const token = 'dl' + tokens.size;
+    tokens.set(token, 'get:' + key);
+    return send(200, { signedURL: `/object/sign/kindleos/${dm[1]}?token=${token}` });
+  }
   if (p === '/bucket' && req.method === 'POST') { bucketMade++; return bucketMade === 1 ? send(200, { name: j.name }) : send(409, { message: 'The resource already exists' }); }
   if ((m && req.method === 'POST')) {
     const key = dec(m[1]);
@@ -201,6 +223,14 @@ test('a big book: parts are accepted by the upload route and read back as one fi
     assert.equal((await store.stat('books/Big Book.azw3')).size, 10);
     assert.equal(await new Response((await store.read('books/Big Book.azw3', { start: 2, end: 8 })).stream).text(), 'aabbbbc');
     assert.equal((await ask({ pathname: 'books/Big Book.azw3', size: 5 })).status, 409, 'the whole name is taken too');
+    // the Kindle's direct addresses: one per part, in order, each downloadable without the key, Range included
+    const links = (await store.directLinks(['books/Big Book.azw3', 'books/missing.epub']))['books/Big Book.azw3'];
+    assert.deepEqual(links.map((l) => l.size), [4, 4, 2]);
+    const bodies = await Promise.all(links.map(async (l) => (await fetch(l.url)).text()));
+    assert.equal(bodies.join(''), 'aaaabbbbcc');
+    const piece = await fetch(links[1].url, { headers: { Range: 'bytes=1-' } });
+    assert.equal(piece.status, 206);
+    assert.equal(await piece.text(), 'bbb');
     await store.remove('books/Big Book.azw3');
     assert.equal(await store.stat('books/Big Book.azw3'), null);
   });
