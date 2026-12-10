@@ -2,6 +2,7 @@
 import { upload } from '@vercel/blob/client';
 import { renderPhoto, renderText } from './studio.js';
 import { wallpaperName } from './wallpaper-core.js';
+import { comicName, maybeComic, readKindlePictures, fitScreen, toGray16, encodeGray16Png, zipStored, pageName } from './comic-core.js';
 import { compareVersions, parseVersion } from '../lib/updates.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -127,6 +128,37 @@ async function uploadFile(shelf, name, file, onProgress) {
   });
 }
 
+// A picture book (.azw3 / .mobi of manga or comics) becomes a small CBZ the Kindle opens instantly (see comic-core.js).
+// Runs here in the browser: the website itself could not handle a big book within its time limit.
+// Returns { blob, name, pages } or { skip: "why" }.
+async function makeComic(file, onProgress) {
+  const found = readKindlePictures(new Uint8Array(await file.arrayBuffer()));
+  if (found.skip) return found;
+  const { pages } = found;
+  const out = new Array(pages.length);
+  let done = 0;
+  const canvas = () => (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : document.createElement('canvas'));
+  async function one(i) {
+    const bmp = await createImageBitmap(new Blob([pages[i]]));
+    const { width, height } = fitScreen(bmp.width, bmp.height);
+    const c = canvas();
+    c.width = width;
+    c.height = height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bmp, 0, 0, width, height);
+    bmp.close?.();
+    const levels = toGray16(ctx.getImageData(0, 0, width, height).data, width, height);
+    out[i] = { name: pageName(i, pages.length), data: await encodeGray16Png(levels, width, height) };
+    onProgress(Math.round((++done / pages.length) * 100));
+  }
+  let next = 0;
+  await Promise.all(Array.from({ length: 4 }, async () => { while (next < pages.length) await one(next++); }));
+  return { blob: new Blob(zipStored(out), { type: 'application/vnd.comicbook+zip' }), name: comicName(file.name), pages: pages.length };
+}
+
 function progressLine(log, text) {
   const bar = h('i');
   const line = h('div', { class: 'prog' }, h('span', {}, text), h('div', { class: 'bar' }, bar));
@@ -148,12 +180,27 @@ $$('form.uploader').forEach((form) => {
     const go = $('button[type=submit]', form);
     go.disabled = true;
     let failed = 0;
+    const comics = $('input.comic', form)?.checked;
     for (const f of files) {
       const ui = progressLine(log, `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`);
       try {
-        await uploadFile(shelf, f.name, f, ui.set);
+        let send = f;
+        let name = f.name;
+        let note = '';
+        if (comics && maybeComic(f.name)) {
+          ui.done(`${f.name}: checking if it is a picture book...`);
+          const c = await makeComic(f, (p) => { ui.set(p); ui.done(`${f.name}: making it Kindle-friendly... ${p}%`); }).catch((err) => ({ skip: err.message }));
+          if (c.blob) {
+            send = c.blob;
+            name = c.name;
+            note = ` (made Kindle-friendly: ${c.pages} pages, ${(f.size / 1048576).toFixed(0)} MB → ${(c.blob.size / 1048576).toFixed(0)} MB)`;
+            ui.set(0);
+          }
+        }
+        ui.done(`${name}: uploading...${note}`);
+        await uploadFile(shelf, name, send, ui.set);
         ui.set(100);
-        ui.done(`${f.name}: done`);
+        ui.done(`${name}: done${note}`);
       } catch (err) {
         failed++;
         ui.fail(`${f.name}: ${err.message}`);

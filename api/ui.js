@@ -33,6 +33,7 @@ nav button[aria-selected=true]{background:var(--acc);color:var(--acc-ink)}
 main{padding:2.2rem 2.4rem 5rem;max-width:62rem;width:100%}
 .card,.panelcard{background:var(--card);border:2px solid var(--edge);border-radius:1rem;padding:1.1rem 1.25rem;box-shadow:0 4px 0 var(--edge)}
 label{display:block;font-size:.8rem;font-weight:600;letter-spacing:.03em;color:var(--mute);margin:.8rem 0 .25rem}
+label.check{display:flex;gap:.5rem;align-items:flex-start;font-weight:400;letter-spacing:0;color:inherit;font-size:.85rem}label.check input{width:auto;margin-top:.15rem}
 select,input[type=file],input[type=text],input[type=number],textarea{width:100%;padding:.6rem .7rem;border:2px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--ink);font:inherit}
 select:focus,input:focus,textarea:focus{outline:none;border-color:var(--edge)}
 button:focus-visible,a:focus-visible,nav button:focus-visible{outline:3px solid var(--edge);outline-offset:2px}
@@ -113,7 +114,10 @@ function shelfList(files, id) {
 
 function uploader(ids) {
   const options = ids.map((id) => `<option value="${id}">${esc(SHELVES.find((s) => s.id === id).label)}</option>`).join('');
-  return `<form class="uploader card"><label>Shelf</label><select>${options}</select><label>Files</label><input type="file" multiple><button class="main" type="submit">Upload</button><div class="log"></div></form>`;
+  const comic = ids.includes('manga')
+    ? '<label class="check"><input type="checkbox" class="comic" checked> Make manga and comics Kindle-friendly (.azw3 / .mobi picture books become a small CBZ that opens instantly)</label>'
+    : '';
+  return `<form class="uploader card"><label>Shelf</label><select>${options}</select><label>Files</label><input type="file" multiple>${comic}<button class="main" type="submit">Upload</button><div class="log"></div></form>`;
 }
 
 async function GET_handler(request) {

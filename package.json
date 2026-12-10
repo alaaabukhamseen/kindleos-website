@@ -10,7 +10,7 @@
   "scripts": {
     "build:client": "esbuild client/app.js --bundle --minify --format=esm --outfile=public/app.js",
     "dev": "node dev-server.js",
-    "test": "node --test test.js test-client.js test-open.js test-supabase.js test-s3.js test-parts.js"
+    "test": "node --test test.js test-client.js test-open.js test-supabase.js test-s3.js test-parts.js test-comic.js"
   },
   "dependencies": {
     "@vercel/blob": "2.9.0"
