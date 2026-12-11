@@ -33,6 +33,8 @@ nav button[aria-selected=true]{background:var(--acc);color:var(--acc-ink)}
 main{padding:2.2rem 2.4rem 5rem;max-width:62rem;width:100%}
 .card,.panelcard{background:var(--card);border:2px solid var(--edge);border-radius:1rem;padding:1.1rem 1.25rem;box-shadow:0 4px 0 var(--edge)}
 label{display:block;font-size:.8rem;font-weight:600;letter-spacing:.03em;color:var(--mute);margin:.8rem 0 .25rem}
+.uploader.drop{outline:3px dashed var(--edge);outline-offset:4px}.uploader button.folder{margin:.4rem 0;width:auto}.ready{margin:.5rem 0}.ready-head{font-size:.85rem;margin:.3rem 0}.ready-row{border:1.5px solid var(--edge);border-radius:8px;padding:.3rem .6rem .6rem;margin:.4rem 0}.ready-row label{margin:.4rem 0 .15rem}.name-ext{display:flex;gap:.3rem;align-items:center}.name-ext input{flex:1}
+button.lang{margin-inline-start:auto;width:auto;padding:.35rem .8rem;font-size:.9rem}[dir=rtl] body{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif}[dir=rtl] .name-ext span{direction:ltr;unicode-bidi:isolate}
 label.check{display:flex;gap:.5rem;align-items:flex-start;font-weight:400;letter-spacing:0;color:inherit;font-size:.85rem}label.check input{width:auto;margin-top:.15rem}
 select,input[type=file],input[type=text],input[type=number],textarea{width:100%;padding:.6rem .7rem;border:2px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--ink);font:inherit}
 select:focus,input:focus,textarea:focus{outline:none;border-color:var(--edge)}
@@ -50,7 +52,7 @@ li.row:first-child{border-top:0}
 .name{flex:1;min-width:0;overflow-wrap:anywhere}.meta{color:var(--mute);font-size:.8rem;white-space:nowrap}
 a{color:var(--acc)}.empty,.muted{color:var(--mute)}.muted{font-size:.9rem}.err{color:var(--bad)}
 .note{background:var(--note);padding:.6rem .9rem;border-radius:.6rem;border:2px solid var(--edge)}
-.prog{margin:.3rem 0;font-size:.85rem}.bar{height:8px;background:var(--soft);border:1.5px solid var(--edge);border-radius:5px;overflow:hidden}
+.prog{margin:.3rem 0;font-size:.85rem}.prog .row{display:flex;align-items:center;gap:.5rem;justify-content:space-between}.prog .x{flex:none;width:1.7rem;height:1.7rem;padding:0;border-radius:50%;font-size:1.1rem;line-height:1;cursor:pointer}.prog.off{color:var(--mute)}.bar{height:8px;background:var(--soft);border:1.5px solid var(--edge);border-radius:5px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc)}
 code{background:var(--soft);padding:.12rem .4rem;border-radius:.35rem;font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
 ol{padding-left:1.2rem}li{margin:.3rem 0}
@@ -117,7 +119,7 @@ function uploader(ids) {
   const comic = ids.includes('manga')
     ? '<label class="check"><input type="checkbox" class="comic" checked> Make manga and comics Kindle-friendly (.azw3 / .mobi picture books become a small CBZ that opens instantly)</label>'
     : '';
-  return `<form class="uploader card"><label>Shelf</label><select>${options}</select><label>Files</label><input type="file" multiple>${comic}<button class="main" type="submit">Upload</button><div class="log"></div></form>`;
+  return `<form class="uploader card"><label>Shelf</label><select>${options}</select><label>Files (or drop files and folders here)</label><input type="file" multiple>${comic}<button class="main" type="submit">Upload</button><div class="log"></div></form>`;
 }
 
 async function GET_handler(request) {

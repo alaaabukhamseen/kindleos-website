@@ -2,6 +2,8 @@
 import { upload } from '@vercel/blob/client';
 import { renderPhoto, renderText } from './studio.js';
 import { wallpaperName } from './wallpaper-core.js';
+import { readEpubMeta, setEpubMeta, cleanName } from './epub-core.js';
+import { tr, translateTree } from './i18n.js';
 import { comicName, maybeComic, readKindlePictures, fitScreen, toGray16, encodeGray16Png, zipStored, pageName } from './comic-core.js';
 import { compareVersions, parseVersion } from '../lib/updates.js';
 
@@ -9,6 +11,45 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const boot = JSON.parse($('#boot').textContent);
 const LOCAL = boot.local === true;
+
+// ---------------------------------------------------------------------------------------------
+// language: English or العربية (remembered in this browser; see i18n.js)
+// ---------------------------------------------------------------------------------------------
+let LANG = (() => { try { return localStorage.getItem('kos_lang') === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } })();
+const originals = new WeakMap();
+function applyLang() {
+  document.documentElement.lang = LANG;
+  document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
+  translateTree(document.body, LANG, originals);
+  const b = document.querySelector('button.lang');
+  if (b) b.textContent = LANG === 'ar' ? 'English' : 'العربية';
+}
+new MutationObserver((list) => {
+  if (LANG !== 'ar') return;
+  for (const m of list) {
+    if (m.type === 'characterData') translateTree(m.target, LANG, originals);
+    else for (const n of m.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) translateTree(n, LANG, originals);
+  }
+}).observe(document.body, { subtree: true, childList: true, characterData: true });
+for (const name of ['alert', 'confirm', 'prompt']) {
+  const real = window[name].bind(window);
+  window[name] = (msg, ...rest) => real(tr(String(msg ?? ''), LANG), ...rest);
+}
+{
+  const brand = document.querySelector('header .brand');
+  if (brand) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lang';
+    b.setAttribute('data-no-tr', '');
+    b.addEventListener('click', () => {
+      LANG = LANG === 'ar' ? 'en' : 'ar';
+      try { localStorage.setItem('kos_lang', LANG); } catch { /* private window: not remembered */ }
+      applyLang();
+    });
+    brand.after(b);
+  }
+}
 
 /** Build an element: h('div', { class: 'x', onclick: fn }, 'text', childElement) - text is never parsed as HTML. */
 function h(tag, attrs = {}, ...children) {
@@ -52,9 +93,21 @@ showTab(location.hash.slice(1));
 // ---------------------------------------------------------------------------------------------
 // uploads (books, manga, other files, finished wallpapers)
 // ---------------------------------------------------------------------------------------------
-function putLocal(pathname, file, onProgress) {
+/** The error a cancelled operation ends with (the X button). */
+const cancelled = () => Object.assign(new Error('Cancelled'), { name: 'AbortError' });
+const isCancel = (err) => err?.name === 'AbortError';
+function stopIfCancelled(signal) { if (signal?.aborted) throw cancelled(); }
+// an upload request that the X button can stop
+function abortable(x, signal, reject) {
+  if (!signal) return;
+  if (signal.aborted) { reject(cancelled()); return; }
+  signal.addEventListener('abort', () => { x.abort(); reject(cancelled()); }, { once: true });
+}
+
+function putLocal(pathname, file, onProgress, signal) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
+    abortable(x, signal, reject);
     x.open('POST', '/api/upload?dev=1&path=' + encodeURIComponent(pathname));
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
     x.onload = () => (x.status < 300 ? resolve() : reject(new Error(JSON.parse(x.responseText || '{}').error || 'Upload failed')));
@@ -64,10 +117,12 @@ function putLocal(pathname, file, onProgress) {
 }
 
 // Outside storage (Supabase or R2): ask our server for a one-time address, then send the file there from the browser.
-async function putOutside(pathname, file, onProgress, total) {
+async function putOutside(pathname, file, onProgress, total, signal) {
   const { url, form } = await api('POST', '/api/upload', { pathname, size: file.size, total: total ?? file.size });
+  stopIfCancelled(signal);
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
+    abortable(x, signal, reject);
     x.open('PUT', url);
     if (form) x.setRequestHeader('x-upsert', 'false');
     x.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
@@ -89,7 +144,7 @@ async function putOutside(pathname, file, onProgress, total) {
 
 // A file bigger than one piece of the storage is cut into parts (name.kos-part-0001-of-0012, ...) and sent one after the
 // other; the website puts them back together when the Kindle downloads the file. A part that fails is tried again.
-async function putInParts(shelf, name, file, onProgress) {
+async function putInParts(shelf, name, file, onProgress, signal) {
   const size = boot.partBytes;
   const count = Math.ceil(file.size / size);
   const base = `${shelf}/${name}`;
@@ -98,11 +153,12 @@ async function putInParts(shelf, name, file, onProgress) {
     for (let n = 1; n <= count; n++) {
       const piece = file.slice((n - 1) * size, n * size);
       for (let attempt = 1; ; attempt++) {
+        stopIfCancelled(signal);
         try {
-          await putOutside(label(n), piece, (p) => onProgress(Math.round((((n - 1) + p / 100) / count) * 100)), file.size);
+          await putOutside(label(n), piece, (p) => onProgress(Math.round((((n - 1) + p / 100) / count) * 100)), file.size, signal);
           break;
         } catch (err) {
-          if (attempt >= 3 || /already exists|Link your Kindle|can be at most|Too much|At most/.test(err.message)) throw err;
+          if (isCancel(err) || attempt >= 3 || /already exists|Link your Kindle|can be at most|Too much|At most/.test(err.message)) throw err;
           await new Promise((r) => setTimeout(r, 1500 * attempt));
         }
       }
@@ -114,24 +170,27 @@ async function putInParts(shelf, name, file, onProgress) {
   }
 }
 
-async function uploadFile(shelf, name, file, onProgress) {
+async function uploadFile(shelf, name, file, onProgress, signal) {
   const pathname = `${shelf}/${name}`;
-  if (LOCAL) return putLocal(pathname, file, onProgress);
-  if (boot.storage && boot.partBytes && file.size > boot.partBytes) return putInParts(shelf, name, file, onProgress);
-  if (boot.storage) return putOutside(pathname, file, onProgress);
+  stopIfCancelled(signal);
+  if (LOCAL) return putLocal(pathname, file, onProgress, signal);
+  if (boot.storage && boot.partBytes && file.size > boot.partBytes) return putInParts(shelf, name, file, onProgress, signal);
+  if (boot.storage) return putOutside(pathname, file, onProgress, undefined, signal);
   // an open site keeps every visitor in a folder of their own: the server checks the path starts with it
   return upload((boot.prefix || '') + pathname, file, {
     access: 'private',
     handleUploadUrl: '/api/upload',
     multipart: file.size > 20 * 1048576,
     onUploadProgress: (p) => onProgress(Math.round(p.percentage)),
-  });
+    abortSignal: signal,
+  }).catch((err) => { throw signal?.aborted ? cancelled() : err; });
 }
 
 // A picture book (.azw3 / .mobi of manga or comics) becomes a small CBZ the Kindle opens instantly (see comic-core.js).
 // Runs here in the browser: the website itself could not handle a big book within its time limit.
 // Returns { blob, name, pages } or { skip: "why" }.
-async function makeComic(file, onProgress) {
+async function makeComic(file, onProgress, signal) {
+  stopIfCancelled(signal);
   const found = readKindlePictures(new Uint8Array(await file.arrayBuffer()));
   if (found.skip) return found;
   const { pages } = found;
@@ -139,6 +198,7 @@ async function makeComic(file, onProgress) {
   let done = 0;
   const canvas = () => (typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : document.createElement('canvas'));
   async function one(i) {
+    stopIfCancelled(signal);
     const bmp = await createImageBitmap(new Blob([pages[i]]));
     const { width, height } = fitScreen(bmp.width, bmp.height);
     const c = canvas();
@@ -152,26 +212,129 @@ async function makeComic(file, onProgress) {
     bmp.close?.();
     const levels = toGray16(ctx.getImageData(0, 0, width, height).data, width, height);
     out[i] = { name: pageName(i, pages.length), data: await encodeGray16Png(levels, width, height) };
-    onProgress(Math.round((++done / pages.length) * 100));
+    if (!signal?.aborted) onProgress(Math.round((++done / pages.length) * 100));
   }
   let next = 0;
   await Promise.all(Array.from({ length: 4 }, async () => { while (next < pages.length) await one(next++); }));
+  stopIfCancelled(signal);
   return { blob: new Blob(zipStored(out), { type: 'application/vnd.comicbook+zip' }), name: comicName(file.name), pages: pages.length };
 }
 
-function progressLine(log, text) {
+/** One line in an upload log: text, a progress bar, and an X that cancels it (controller.abort()). */
+function progressLine(log, text, controller) {
   const bar = h('i');
-  const line = h('div', { class: 'prog' }, h('span', {}, text), h('div', { class: 'bar' }, bar));
+  const label = h('span', {}, text);
+  const stop = controller
+    ? h('button', { type: 'button', class: 'x', title: 'Cancel', 'aria-label': 'Cancel', onclick: () => controller.abort() }, '×')
+    : null;
+  const line = h('div', { class: 'prog' }, h('div', { class: 'row' }, label, stop), h('div', { class: 'bar' }, bar));
   log.append(line);
+  const finished = () => stop?.remove();
   return {
     set: (p) => { bar.style.width = p + '%'; },
-    done: (t) => { line.firstChild.textContent = t; },
-    fail: (t) => { line.firstChild.textContent = t; line.classList.add('err'); line.querySelector('.bar').remove(); },
+    done: (t) => { label.textContent = t; },
+    finish: (t) => { label.textContent = t; finished(); },
+    fail: (t) => { label.textContent = t; line.classList.add('err'); line.querySelector('.bar')?.remove(); finished(); },
+    cancelled: (t) => { label.textContent = t; line.classList.add('off'); line.querySelector('.bar')?.remove(); finished(); },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// choosing files: whole folders too (drop them, or "Choose a folder"); each file's name, and an EPUB's title and
+// author, can be changed before it is sent
+// ---------------------------------------------------------------------------------------------
+const JUNK = /^(\.|thumbs\.db$|desktop\.ini$)/i;
+
+// every file inside dropped folders (folders are walked to the end)
+async function filesFromDrop(dt) {
+  const out = [];
+  const walk = async (entry) => {
+    if (!entry) return;
+    if (entry.isFile) {
+      const f = await new Promise((res, rej) => entry.file(res, rej)).catch(() => null);
+      if (f) out.push(f);
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((res) => reader.readEntries(res, () => res([])));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e);
+      }
+    }
+  };
+  const items = [...(dt.items || [])].map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null));
+  if (items.some(Boolean)) for (const e of items) await walk(e);
+  else out.push(...(dt.files || []));
+  return out;
+}
+
+function setupChooser(form) {
+  const input = $('input[type=file]', form);
+  const ready = h('div', { class: 'ready' });
+  input.after(ready);
+  // a second, hidden picker that takes a whole folder
+  const folderInput = h('input', { type: 'file', webkitdirectory: true, multiple: true, hidden: true });
+  const folderBtn = h('button', { type: 'button', class: 'folder' }, 'Choose a folder');
+  folderBtn.addEventListener('click', () => folderInput.click());
+  input.after(folderBtn, folderInput);
+  const setFiles = (list) => {
+    const dt = new DataTransfer();
+    for (const f of list) if (!JUNK.test(f.name)) dt.items.add(f);
+    input.files = dt.files;
+    render();
+  };
+  folderInput.addEventListener('change', () => setFiles([...folderInput.files]));
+  // drag and drop anywhere on the form
+  form.addEventListener('dragover', (e) => { e.preventDefault(); form.classList.add('drop'); });
+  form.addEventListener('dragleave', (e) => { if (!form.contains(e.relatedTarget)) form.classList.remove('drop'); });
+  form.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    form.classList.remove('drop');
+    setFiles(await filesFromDrop(e.dataTransfer));
+  });
+  input.addEventListener('change', () => render());
+
+  function render() {
+    const files = [...input.files];
+    ready.replaceChildren();
+    if (!files.length) return;
+    ready.append(h('div', { class: 'ready-head' }, `${files.length} file${files.length === 1 ? '' : 's'} ready. You can change names before sending.`));
+    files.forEach((f, i) => {
+      const base = f.name.replace(/\.[^.]+$/, '');
+      const ext = /\.[^.]+$/.exec(f.name)?.[0] || '';
+      const row = h('div', { class: 'ready-row', 'data-i': i },
+        h('label', {}, 'Name'), h('div', { class: 'name-ext' }, h('input', { type: 'text', class: 'r-name', value: base }), h('span', {}, ext)));
+      if (/\.epub$/i.test(f.name)) {
+        const title = h('input', { type: 'text', class: 'r-title', placeholder: 'reading...' });
+        const author = h('input', { type: 'text', class: 'r-author', placeholder: 'reading...' });
+        row.append(h('label', {}, 'Title (shown on the Kindle)'), title, h('label', {}, 'Author'), author);
+        if (f.size < 300 * 1048576) {
+          f.arrayBuffer().then(readEpubMeta).then((m) => {
+            title.value = m.title; author.value = m.author;
+            title.dataset.was = m.title; author.dataset.was = m.author;
+            title.placeholder = author.placeholder = '';
+          }).catch(() => { title.placeholder = author.placeholder = ''; });
+        }
+      }
+      ready.append(row);
+    });
+  }
+  /** what the person typed for file i: { name, title, author, changedMeta } */
+  return (i, f) => {
+    const row = $(`.ready-row[data-i="${i}"]`, ready);
+    const name = cleanName(row ? $('.r-name', row).value : f.name, f.name);
+    const t = row && $('.r-title', row);
+    const a = row && $('.r-author', row);
+    const title = t ? t.value.trim() : '';
+    const author = a ? a.value.trim() : '';
+    const changedMeta = Boolean(t && ((title && title !== (t.dataset.was || '')) || (author && author !== (a.dataset.was || ''))));
+    return { name, title, author, changedMeta };
   };
 }
 
 $$('form.uploader').forEach((form) => {
   const log = $('.log', form);
+  const chosen = setupChooser(form);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const files = [...$('input[type=file]', form).files];
@@ -181,29 +344,43 @@ $$('form.uploader').forEach((form) => {
     go.disabled = true;
     let failed = 0;
     const comics = $('input.comic', form)?.checked;
-    for (const f of files) {
-      const ui = progressLine(log, `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`);
+    // every file gets its line (and its X) at once, so a file still waiting can be cancelled too
+    const jobs = files.map((f, i) => {
+      const controller = new AbortController();
+      return { f, wish: chosen(i, f), controller, ui: progressLine(log, `${f.name} (${(f.size / 1048576).toFixed(1)} MB): waiting`, controller) };
+    });
+    for (const { f, wish, controller, ui } of jobs) {
+      const signal = controller.signal;
       try {
+        stopIfCancelled(signal);
         let send = f;
-        let name = f.name;
+        let name = wish.name;
         let note = '';
+        if (wish.changedMeta && /\.epub$/i.test(f.name)) {
+          ui.done(`${name}: setting the title and author...`);
+          send = new Blob(await setEpubMeta(await f.arrayBuffer(), { title: wish.title, author: wish.author }), { type: 'application/epub+zip' });
+          note = ` (title: ${wish.title || '-'}, author: ${wish.author || '-'})`;
+        }
         if (comics && maybeComic(f.name)) {
-          ui.done(`${f.name}: checking if it is a picture book...`);
-          const c = await makeComic(f, (p) => { ui.set(p); ui.done(`${f.name}: making it Kindle-friendly... ${p}%`); }).catch((err) => ({ skip: err.message }));
+          ui.done(`${name}: checking if it is a picture book...`);
+          const c = await makeComic(f, (p) => { if (signal.aborted) return; ui.set(p); ui.done(`${name}: making it Kindle-friendly... ${p}%`); }, signal)
+            .catch((err) => { if (isCancel(err)) throw err; return { skip: err.message }; });
           if (c.blob) {
             send = c.blob;
-            name = c.name;
+            name = comicName(name);
             note = ` (made Kindle-friendly: ${c.pages} pages, ${(f.size / 1048576).toFixed(0)} MB → ${(c.blob.size / 1048576).toFixed(0)} MB)`;
             ui.set(0);
           }
         }
+        stopIfCancelled(signal);
         ui.done(`${name}: uploading...${note}`);
-        await uploadFile(shelf, name, send, ui.set);
+        await uploadFile(shelf, name, send, ui.set, signal);
         ui.set(100);
-        ui.done(`${name}: done${note}`);
+        ui.finish(`${name}: done${note}`);
       } catch (err) {
         failed++;
-        ui.fail(`${f.name}: ${err.message}`);
+        if (isCancel(err)) ui.cancelled(`${f.name}: cancelled (nothing was kept)`);
+        else ui.fail(`${f.name}: ${err.message}`);
       }
     }
     go.disabled = false;
@@ -277,7 +454,7 @@ async function saveConfig(patch) {
 // ---------------------------------------------------------------------------------------------
 function ago(iso) {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const rtf = new Intl.RelativeTimeFormat(LANG === 'ar' ? 'ar' : 'en', { numeric: 'auto' });
   if (s < 60) return rtf.format(-s, 'second');
   if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
   if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
@@ -769,14 +946,16 @@ function setupStudio() {
     if (!current) return;
     const name = wallpaperName(nameInput.value || (mode === 'text' ? val('#tx-text').value.split('\n')[0] : 'wallpaper'));
     add.disabled = true;
-    const ui = progressLine($('#studio-log'), name);
+    const controller = new AbortController();
+    const ui = progressLine($('#studio-log'), name, controller);
     try {
       const blob = await new Promise((res) => current.toBlob(res, 'image/png'));
-      await uploadFile('wallpapers', name, blob, ui.set);
-      ui.done(`${name}: added`);
+      await uploadFile('wallpapers', name, blob, ui.set, controller.signal);
+      ui.finish(`${name}: added`);
       location.hash = 'wallpapers';
       location.reload();
     } catch (err) {
+      if (isCancel(err)) { ui.cancelled(`${name}: cancelled`); add.disabled = false; return; }
       ui.fail(`${name}: ${/exists/i.test(err.message) ? 'a wallpaper with this name already exists. Pick another name.' : err.message}`);
       add.disabled = false;
     }
@@ -827,3 +1006,5 @@ api('GET', '/api/notes').then((r) => { notes = r.notes; renderNotes(); }).catch(
 setupWords();
 api('GET', '/api/wordpacks').then((r) => { words = r; renderWords(); })
   .catch((err) => toast(`Could not load the words: ${err.message}`, true));
+
+applyLang();
