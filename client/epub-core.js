@@ -142,5 +142,8 @@ export function cleanName(typed, originalName) {
   let base = String(typed ?? '').replace(/[\/\\\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
   if (ext && base.toLowerCase().endsWith(ext.toLowerCase())) base = base.slice(0, -ext.length).trim();
   if (!base) return originalName;
-  return base.slice(0, 180) + ext;
+  const bytes = (s) => new TextEncoder().encode(s).length;
+  const letters = Array.from(base).slice(0, 180);
+  while (letters.length > 1 && bytes(letters.join('') + ext) > 190) letters.pop();
+  return letters.join('') + ext;
 }

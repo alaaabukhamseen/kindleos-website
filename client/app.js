@@ -215,7 +215,13 @@ async function makeComic(file, onProgress, signal) {
     if (!signal?.aborted) onProgress(Math.round((++done / pages.length) * 100));
   }
   let next = 0;
-  await Promise.all(Array.from({ length: 4 }, async () => { while (next < pages.length) await one(next++); }));
+  try {
+    await Promise.all(Array.from({ length: 4 }, async () => { while (next < pages.length) await one(next++); }));
+  } catch (err) {
+    next = pages.length; // stop the other workers
+    onProgress = () => {};
+    throw err;
+  }
   stopIfCancelled(signal);
   return { blob: new Blob(zipStored(out), { type: 'application/vnd.comicbook+zip' }), name: comicName(file.name), pages: pages.length };
 }
@@ -654,7 +660,7 @@ async function sendNotes(changed) {
 
 async function removeNote(n) {
   if (!confirm(`Delete the note "${n.title || '(no title)'}"? It disappears from the Kindle at the next sync.`)) return;
-  try { await sendNotes([{ id: n.id, title: n.title, text: '', updated: nowSec(), deleted: true }]); } catch (err) { toast(err.message, true); }
+  try { await sendNotes([{ id: n.id, title: n.title, text: '', updated: Math.max(nowSec(), n.updated + 1), deleted: true }]); } catch (err) { toast(err.message, true); }
 }
 
 $('#note-form')?.addEventListener('submit', async (e) => {
@@ -663,7 +669,8 @@ $('#note-form')?.addEventListener('submit', async (e) => {
   const text = $('#note-text').value;
   if (!title && !text.trim()) return toast('Write something first.', true);
   try {
-    await sendNotes([{ id: $('#note-id').value || newId(), title, text, updated: nowSec(), deleted: false }]);
+    const before = notes.find((n) => n.id === $('#note-id').value);
+    await sendNotes([{ id: before?.id || newId(), title, text, updated: Math.max(nowSec(), (before?.updated || 0) + 1), deleted: false }]);
     resetNoteForm();
     toast('Saved. Your Kindle gets it the next time you press Sync.');
   } catch (err) { toast(err.message, true); }

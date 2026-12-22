@@ -44,6 +44,7 @@ async function GET_handler(request) {
     shelf: p.shelf,
     name: p.name,
     size: f.size,
+    ...(f.uploadedAt ? { added: Math.floor(new Date(f.uploadedAt).getTime() / 1000) } : {}),
     ...(hashes[p.pathname] ? { sha256: hashes[p.pathname] } : {}),
     url: `${base}/api/files/${p.shelf}/${encodeURIComponent(p.name)}`,
     ...(direct[p.pathname] ? { direct: direct[p.pathname] } : {}),
@@ -51,6 +52,7 @@ async function GET_handler(request) {
   // no city set = tell the Kindle to forget the old value; a fetch failure sends nothing, so the old value stays
   const weather = config.weather ? await currentWeather(config.weather).catch(() => null) : { none: true };
   return json({
+    now: Math.floor(Date.now() / 1000), // lets the Kindle compare "added" with its own clock, even a wrong one
     revision: revisionOf(config),
     generatedAt: new Date().toISOString(),
     settings: config.settings,

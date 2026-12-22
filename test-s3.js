@@ -70,7 +70,7 @@ const fake = http.createServer(async (req, res) => {
     const start = Number(url.searchParams.get('continuation-token') || 0);
     const page = all.slice(start, start + 2); // small pages: pagination is exercised
     const more = start + 2 < all.length;
-    return send(200, `<ListBucketResult><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${start + 2}</NextContinuationToken>` : ''}${page.map((k) => `<Contents><Key>${xml(k)}</Key><LastModified>2026-12-09T10:00:00.000Z</LastModified><Size>${objects.get(k).length}</Size></Contents>`).join('')}</ListBucketResult>`, { 'Content-Type': 'application/xml' });
+    return send(200, `<ListBucketResult><IsTruncated>${more}</IsTruncated>${more ? `<NextContinuationToken>${start + 2}</NextContinuationToken>` : ''}${page.map((k) => `<Contents><Key>${xml(k)}</Key><LastModified>${new Date().toISOString()}</LastModified><Size>${objects.get(k).length}</Size></Contents>`).join('')}</ListBucketResult>`, { 'Content-Type': 'application/xml' });
   }
   if (req.method === 'PUT' && key === '' && url.searchParams.has('cors')) {
     if (req.headers['content-md5'] !== createHash('md5').update(body).digest('base64')) return send(400, '<Error><Code>BadDigest</Code></Error>');

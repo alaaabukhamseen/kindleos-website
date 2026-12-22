@@ -48,7 +48,7 @@ test('a first visit makes a private space; the page needs no password', async ()
   assert.match(html, /Link your Kindle/);
   assert.doesNotMatch(html, /data-tab="updates"/, 'no Updates tab on a shared site');
   assert.match(r.headers.get('set-cookie'), /HttpOnly/);
-  assert.match(r.headers.get('set-cookie'), /SameSite=Strict/);
+  assert.match(r.headers.get('set-cookie'), /SameSite=Lax/); // Strict lost the space when you arrived from a link
 });
 
 test('API routes refuse a visitor with no cookie, a forged cookie, or no key', async () => {

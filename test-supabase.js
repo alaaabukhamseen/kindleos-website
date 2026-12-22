@@ -81,7 +81,7 @@ const fake = http.createServer(async (req, res) => {
       const first = rest.split('/')[0];
       if (j.search && !first.includes(j.search)) continue;
       if (rest.includes('/')) seen.set(first, { name: first, id: null });
-      else seen.set(first, { name: first, id: 'id-' + k, updated_at: '2026-12-08T10:00:00Z', metadata: { size: v.length } });
+      else seen.set(first, { name: first, id: 'id-' + k, updated_at: new Date().toISOString(), metadata: { size: v.length } });
     }
     const all = [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
     return send(200, all.slice(j.offset || 0, (j.offset || 0) + (j.limit || 100)));
