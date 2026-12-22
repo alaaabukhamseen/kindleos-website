@@ -38,7 +38,7 @@ export const AR = {
     'الموقع يجلب الطقس، والكندل يقرأه عند كل مزامنة، فلا يحتاج اتصالًا خاصًا بالطقس.',
   'Your Kindle is linked.': 'الكندل مرتبط.', 'Code accepted. Your Kindle finishes linking in a few seconds.': 'تم قبول الرمز. سيكتمل الربط خلال ثوانٍ.',
   'The Kindle did not pick it up. Keep the code screen open on the Kindle and try again.': 'لم يستلمه الكندل. اترك شاشة الرمز مفتوحة على الكندل وحاول مجددًا.',
-  'Unlink': 'إلغاء الربط', 'A name for this Kindle:': 'اسم لهذا الكندل:', 'Battery': 'البطارية', 'Free space': 'المساحة الفارغة',
+  'Unlink': 'إلغاء الربط', 'A name for this Kindle:': 'اسم لهذا الكندل:', 'Battery': 'البطارية', 'Free space': 'المساحة الفارغة', 'Last KindleOS error': 'آخر خطأ في KindleOS',
   'Ready for the Kindle': 'جاهز للكندل', 'What is new': 'ما الجديد', 'Settings applied': 'الإعدادات المطبقة',
   'Needs a KOReader restart': 'يحتاج إعادة تشغيل KOReader', 'Problems': 'مشاكل', 'Finished with problems': 'انتهت مع مشاكل',
   'Nothing new: the Kindle already has everything.': 'لا جديد: الكندل لديه كل شيء.', 'Could not work out what will sync.': 'تعذّر معرفة ما سيُزامَن.',

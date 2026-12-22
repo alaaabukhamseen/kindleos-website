@@ -56,7 +56,7 @@ a{color:var(--acc)}.empty,.muted{color:var(--mute)}.muted{font-size:.9rem}.err{c
 .bar i{display:block;height:100%;width:0;background:var(--acc)}
 code{background:var(--soft);padding:.12rem .4rem;border-radius:.35rem;font:.88em ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
 ol{padding-left:1.2rem}li{margin:.3rem 0}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 .6rem}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem;margin:0 0 .6rem}dt{color:var(--mute)}dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
 .setting{display:grid;grid-template-columns:4.5rem 1fr minmax(8rem,14rem);gap:.8rem;align-items:center;padding:.7rem 0;border-top:1px solid var(--line)}
 .setting.off .what,.setting.off .ctl{opacity:.55}
 .switch{display:flex;gap:.4rem;align-items:center;margin:0;font-size:.85rem}

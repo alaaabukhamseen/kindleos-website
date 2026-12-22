@@ -483,6 +483,7 @@ function renderKindle() {
     if (st.applied.length) rows.push(['Settings applied', st.applied.join(', ')]);
     if (st.restartNeeded.length) rows.push(['Needs a KOReader restart', st.restartNeeded.join(', ')]);
     if (st.failed.length) rows.push(['Problems', st.failed.map((f) => `${f.name}: ${f.error}`).join('; ')]);
+    if (st.crash) rows.push(['Last KindleOS error', st.crash]);
     if (st.battery !== undefined) rows.push(['Battery', `${st.battery}%`]);
     if (st.freeMb !== undefined) rows.push(['Free space', `${(st.freeMb / 1024).toFixed(1)} GB`]);
     if (st.koreader) rows.push(['KOReader', st.koreader]);
